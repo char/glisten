@@ -174,7 +174,7 @@ export class Rendering {
     const input = result.input;
     const records = result.spans.offset;
     const active: number[] = [];
-    const encodedValues: (Uint8Array | undefined)[] = [];
+    const encodedValues = new Map<string, { bytes: Uint8Array; offset: number }>();
     let valueBytes = 0;
     let groupOutput = 0;
     for (let i = 0; i < groups.length / 3; i++) {
@@ -183,10 +183,13 @@ export class Rendering {
 
       active.push(i);
       const value = result.values?.[i];
-      const encoded = value === undefined ? undefined : encoder.encode(value);
-      encodedValues[i] = encoded;
-      if (encoded) valueBytes += encoded.length;
-      const length = encoded?.length ?? groups[i * 3 + 1]! - groups[i * 3]!;
+      let encoded = value === undefined ? undefined : encodedValues.get(value);
+      if (value !== undefined && !encoded) {
+        encoded = { bytes: encoder.encode(value), offset: valueBytes };
+        valueBytes += encoded.bytes.length;
+        encodedValues.set(value, encoded);
+      }
+      const length = encoded?.bytes.length ?? groups[i * 3 + 1]! - groups[i * 3]!;
       groupOutput += tag.prefix.length + tag.close.length + 2 + (tag.attribute ? length * 6 : 0);
     }
 
@@ -199,22 +202,20 @@ export class Rendering {
     const buffer = this.execution.memory.buffer;
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
-    let cursor = data;
+    for (const { bytes: encoded, offset } of encodedValues.values())
+      bytes.set(encoded, data + offset);
     for (let j = 0; j < active.length; j++) {
       const i = active[j]!;
       const start = groups[i * 3]!;
       const end = groups[i * 3 + 1]!;
-      const value = encodedValues[i];
+      const text = result.values?.[i];
+      const value = text === undefined ? undefined : encodedValues.get(text);
       const at = groupRecords + j * 20;
       view.setUint32(at, start, true);
       view.setUint32(at + 4, end, true);
       view.setUint32(at + 8, groups[i * 3 + 2]!, true);
-      view.setUint32(at + 12, value ? cursor : input + start, true);
-      view.setUint32(at + 16, value ? value.length : end - start, true);
-      if (!value) continue;
-
-      bytes.set(value, cursor);
-      cursor += value.length;
+      view.setUint32(at + 12, value ? data + value.offset : input + start, true);
+      view.setUint32(at + 16, value ? value.bytes.length : end - start, true);
     }
 
     const length = active.length
