@@ -120,7 +120,7 @@ const code = [
   on("r", literal("r#"), ...ident, paint("variable")),
   on(start, ...ident, lookahead(literal("!")), word("function")),
   on(start, ...ident, lookahead(bytes(" \t\r\n", { min: 0 }), literal("(")), word("function")),
-  on(upper, byte(upper), bytes(union(upper, digit, "_")), notNext(rest), paint("constant.builtin")),
+  on(upper, byte(upper), bytes(union(upper, digit, "_")), notNext(rest), paint("constant")),
   on(upper, ...ident, word("type")),
   on(start, ...ident, word("variable")),
   token(".", "operator", pushState("field")),

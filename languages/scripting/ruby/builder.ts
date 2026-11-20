@@ -435,7 +435,7 @@ export function ruby(dialect: Dialect) {
         byte(range("A", "Z")),
         bytes(union(range("A", "Z"), digit, "_"), { min: 0 }),
         notNext(rest),
-        paint("constant.builtin"),
+        paint("constant"),
         setState(after),
       ),
       on(range("A", "Z"), ...ident, paint("type"), setState(after)),

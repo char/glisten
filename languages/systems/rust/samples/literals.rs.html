@@ -1,10 +1,10 @@
 <g-c>//! Literals and macros used by a tiny message formatter.</g-c>
 
-<g-k>const</g-k> <g-cb>LIMIT</g-cb><g-pd>:</g-pd> <g-t>usize</g-t> <g-o>=</g-o> <g-n>1_024</g-n><g-pd>;</g-pd>
-<g-k>const</g-k> <g-cb>MASK</g-cb><g-pd>:</g-pd> <g-t>u32</g-t> <g-o>=</g-o> <g-n>0xff00_abcd</g-n><g-pd>;</g-pd>
-<g-k>const</g-k> <g-cb>BITS</g-cb><g-pd>:</g-pd> <g-t>u8</g-t> <g-o>=</g-o> <g-n>0b1010_0011</g-n><g-pd>;</g-pd>
-<g-k>const</g-k> <g-cb>OCTAL</g-cb><g-pd>:</g-pd> <g-t>u16</g-t> <g-o>=</g-o> <g-n>0o755</g-n><g-pd>;</g-pd>
-<g-k>const</g-k> <g-cb>RATIO</g-cb><g-pd>:</g-pd> <g-t>f64</g-t> <g-o>=</g-o> <g-n>6.02e+23</g-n><g-pd>;</g-pd>
+<g-k>const</g-k> <g-cn>LIMIT</g-cn><g-pd>:</g-pd> <g-t>usize</g-t> <g-o>=</g-o> <g-n>1_024</g-n><g-pd>;</g-pd>
+<g-k>const</g-k> <g-cn>MASK</g-cn><g-pd>:</g-pd> <g-t>u32</g-t> <g-o>=</g-o> <g-n>0xff00_abcd</g-n><g-pd>;</g-pd>
+<g-k>const</g-k> <g-cn>BITS</g-cn><g-pd>:</g-pd> <g-t>u8</g-t> <g-o>=</g-o> <g-n>0b1010_0011</g-n><g-pd>;</g-pd>
+<g-k>const</g-k> <g-cn>OCTAL</g-cn><g-pd>:</g-pd> <g-t>u16</g-t> <g-o>=</g-o> <g-n>0o755</g-n><g-pd>;</g-pd>
+<g-k>const</g-k> <g-cn>RATIO</g-cn><g-pd>:</g-pd> <g-t>f64</g-t> <g-o>=</g-o> <g-n>6.02e+23</g-n><g-pd>;</g-pd>
 
 <g-f>macro_rules</g-f><g-o>!</g-o> <g-v>announce</g-v> <g-pb>{</g-pb>
     <g-pb>(</g-pb>$<g-v>name</g-v><g-pd>:</g-pd><g-v>expr</g-v><g-pd>,</g-pd> $<g-v>value</g-v><g-pd>:</g-pd><g-v>expr</g-v><g-pb>)</g-pb> <g-o>=&gt;</g-o> <g-pb>{</g-pb>
@@ -29,5 +29,5 @@
     <g-f>announce</g-f><g-o>!</g-o><g-pb>(</g-pb><g-s>"result"</g-s><g-pd>,</g-pd> <g-v>result</g-v><g-pb>)</g-pb><g-pd>;</g-pd>
     <g-f>println</g-f><g-o>!</g-o><g-pb>(</g-pb><g-s>"{ordinary} {unicode} {raw} {nested}"</g-s><g-pb>)</g-pb><g-pd>;</g-pd>
     <g-k>let</g-k> <g-v>_</g-v> <g-o>=</g-o> <g-pb>(</g-pb><g-v>bytes</g-v><g-pd>,</g-pd> <g-v>raw_bytes</g-v><g-pd>,</g-pd> <g-v>c_string</g-v><g-pd>,</g-pd> <g-v>raw_c</g-v><g-pd>,</g-pd> <g-v>letter</g-v><g-pd>,</g-pd> <g-v>escaped</g-v><g-pd>,</g-pd> <g-v>byte</g-v><g-pd>,</g-pd> <g-v>r#type</g-v><g-pb>)</g-pb><g-pd>;</g-pd>
-    <g-k>let</g-k> <g-v>_</g-v> <g-o>=</g-o> <g-pb>(</g-pb><g-cb>LIMIT</g-cb><g-pd>,</g-pd> <g-cb>MASK</g-cb><g-pd>,</g-pd> <g-cb>BITS</g-cb><g-pd>,</g-pd> <g-cb>OCTAL</g-cb><g-pd>,</g-pd> <g-cb>RATIO</g-cb><g-pb>)</g-pb><g-pd>;</g-pd>
+    <g-k>let</g-k> <g-v>_</g-v> <g-o>=</g-o> <g-pb>(</g-pb><g-cn>LIMIT</g-cn><g-pd>,</g-pd> <g-cn>MASK</g-cn><g-pd>,</g-pd> <g-cn>BITS</g-cn><g-pd>,</g-pd> <g-cn>OCTAL</g-cn><g-pd>,</g-pd> <g-cn>RATIO</g-cn><g-pb>)</g-pb><g-pd>;</g-pd>
 <g-pb>}</g-pb>

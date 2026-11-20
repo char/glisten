@@ -135,9 +135,9 @@ const code = (end?: string, pattern = false) => [
   on(
     upper,
     byte(upper),
-    bytes(union(upper, "_"), { min: 0 }),
+    bytes(union(upper, digit, "_"), { min: 0 }),
     notNext(rest),
-    paint("constant.builtin"),
+    paint("constant"),
   ),
   on(upper, ...ident, classify(keywordTable(keywords, "constant.builtin"), [paint("type")])),
   on(

@@ -26,8 +26,14 @@ import {
 } from "#/grammar/mod.ts";
 
 const digit = range("0", "9");
-const start = union("_$", range("a", "z"), range("A", "Z"), byteSet({ ranges: [[128, 255]] }));
+const upper = range("A", "Z");
+const start = union("_$", range("a", "z"), upper, byteSet({ ranges: [[128, 255]] }));
 const rest = union(start, digit);
+export const namedConstant = [
+  byte(upper),
+  bytes(union(upper, digit, "_"), { min: 0 }),
+  notNext(rest),
+];
 const ident = [byte(start), bytes(rest, { min: 0 })];
 const comments = [
   token("//", "comment", pushState("lineComment")),
@@ -231,6 +237,7 @@ export const typeStates = {
       ...trivia,
       token("{", "punctuation.bracket", setState("tsBindingAfter"), pushState("objectHead")),
       token("[", "punctuation.bracket", setState("tsBindingAfter"), pushState("arrayValue")),
+      on(upper, ...namedConstant, paint("constant"), setState("tsBindingAfter")),
       on(start, ...ident, paint("variable"), setState("tsBindingAfter")),
     ],
     otherwise: [popState()],

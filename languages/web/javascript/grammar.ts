@@ -27,7 +27,7 @@ import {
   token,
   union,
 } from "#/grammar/mod.ts";
-import { typeStates } from "./types.ts";
+import { namedConstant, typeStates } from "./types.ts";
 
 const digit = range("0", "9");
 const upper = range("A", "Z");
@@ -346,14 +346,7 @@ function code(
       : []),
     on(freeStart, ...ident, callAhead, paint("function"), setState(after)),
     on(reservedStart, ...ident, callAhead, words("function")),
-    on(
-      upper,
-      byte(upper),
-      bytes(union(upper, digit, "_"), { min: 0 }),
-      notNext(rest),
-      paint("constant.builtin"),
-      setState(after),
-    ),
+    on(upper, ...namedConstant, paint("constant"), setState(after)),
     on(freeStart, ...ident, paint("variable"), setState(after)),
     on(reservedStart, ...ident, words("variable")),
     token("?.", "operator", setState(after), pushState("field")),
@@ -514,17 +507,7 @@ export function javascript({
         arms: [
           on(" \t\r\n", bytes(" \t\r\n"), paint("plain")),
           ...comments,
-          ...(!types
-            ? [
-                on(
-                  upper,
-                  byte(upper),
-                  bytes(union(upper, digit, "_"), { min: 0 }),
-                  notNext(rest),
-                  paint("constant.builtin"),
-                ),
-              ]
-            : []),
+          on(upper, ...namedConstant, paint("constant")),
           on(
             start,
             ...ident,

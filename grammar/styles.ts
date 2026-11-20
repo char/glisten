@@ -30,6 +30,7 @@ export const styles = [
   "constant.color",
   "diff.plus",
   "diff.minus",
+  "constant",
 ] as const;
 
 /** HTML tags for styles, rendered as `<g-TAG>` (docs/styles.md). */
@@ -39,6 +40,7 @@ export const styleTags: Partial<Record<(typeof styles)[number], string>> = {
   string: "s",
   "string.escape": "se",
   number: "n",
+  constant: "cn",
   "constant.builtin": "cb",
   variable: "v",
   "variable.member": "vm",

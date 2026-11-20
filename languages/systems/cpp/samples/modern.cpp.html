@@ -3,7 +3,7 @@
 
 <g-k>namespace</g-k> <g-v>shapes</g-v> <g-pb>{</g-pb>
 <g-k>template</g-k> <g-o>&lt;</g-o><g-k>typename</g-k> <g-t>T</g-t><g-o>&gt;</g-o>
-<g-k>concept</g-k> <g-t>Number</g-t> <g-o>=</g-o> <g-v>std</g-v><g-o>::</g-o><g-t>integral</g-t><g-o>&lt;</g-o><g-cb>T</g-cb><g-o>&gt;</g-o> <g-o>||</g-o> <g-v>std</g-v><g-o>::</g-o><g-t>floating_point</g-t><g-o>&lt;</g-o><g-cb>T</g-cb><g-o>&gt;</g-o><g-pd>;</g-pd>
+<g-k>concept</g-k> <g-t>Number</g-t> <g-o>=</g-o> <g-v>std</g-v><g-o>::</g-o><g-t>integral</g-t><g-o>&lt;</g-o><g-cn>T</g-cn><g-o>&gt;</g-o> <g-o>||</g-o> <g-v>std</g-v><g-o>::</g-o><g-t>floating_point</g-t><g-o>&lt;</g-o><g-cn>T</g-cn><g-o>&gt;</g-o><g-pd>;</g-pd>
 
 <g-k>class</g-k> <g-t>Shape</g-t> <g-pb>{</g-pb>
 <g-k>public</g-k><g-o>:</g-o>
@@ -18,6 +18,6 @@
     <g-ps>[[</g-ps><g-at>nodiscard</g-at><g-ps>]]</g-ps> <g-t>double</g-t> <g-f>area</g-f><g-pb>()</g-pb> <g-k>const</g-k> <g-k>noexcept</g-k> <g-k>override</g-k> <g-pb>{</g-pb> <g-k>return</g-k> <g-t>side_</g-t> <g-o>*</g-o> <g-v>side_</g-v><g-pd>;</g-pd> <g-pb>}</g-pb>
 <g-pb>}</g-pb><g-pd>;</g-pd>
 
-<g-k>template</g-k> <g-o>&lt;</g-o><g-t>Number</g-t> <g-cb>T</g-cb><g-o>&gt;</g-o>
+<g-k>template</g-k> <g-o>&lt;</g-o><g-t>Number</g-t> <g-cn>T</g-cn><g-o>&gt;</g-o>
 <g-k>constexpr</g-k> <g-t>auto</g-t> <g-f>twice</g-f><g-pb>(</g-pb><g-t>T</g-t> <g-v>value</g-v><g-pb>)</g-pb> <g-o>-&gt;</g-o> <g-t>T</g-t> <g-pb>{</g-pb> <g-k>return</g-k> <g-v>value</g-v> <g-o>+</g-o> <g-v>value</g-v><g-pd>;</g-pd> <g-pb>}</g-pb>
 <g-pb>}</g-pb>

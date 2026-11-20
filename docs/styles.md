@@ -13,6 +13,7 @@ Grammars paint names from `grammar/styles.ts`. A module's manifest carries the t
 | `string`                | `s`  | Strings and delimiters                           |
 | `string.escape`         | `se` | String escapes                                   |
 | `number`                | `n`  | Numeric literals                                 |
+| `constant`              | `cn` | Named constants (by syntax or naming convention) |
 | `constant.builtin`      | `cb` | Built-in constants                               |
 | `constant.color`        | `co` | Color groups; `v` holds their text               |
 | `variable`              | `v`  | Variables                                        |
