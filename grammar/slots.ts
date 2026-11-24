@@ -35,7 +35,7 @@ export const slot = {
   column: (name: string): ColumnSlot => makeSlot("column", name),
 };
 
-export type RunRelation = "atLeast" | "exact" | "prefix";
+export type RunRelation = "atLeast" | "exact" | "prefix" | "excess";
 export type FooterIndent = "none" | "tabs" | "whitespace";
 
 export const maxDepth = 128;

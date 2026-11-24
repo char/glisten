@@ -10,6 +10,7 @@ import {
   lineStart,
   literal,
   lookahead,
+  matchRun,
   notNext,
   on,
   oneOf,
@@ -20,7 +21,9 @@ import {
   range,
   redispatch,
   repeat,
+  saveRun,
   setState,
+  slot,
   token,
   union,
 } from "#/grammar/mod.ts";
@@ -72,10 +75,32 @@ const interpolation = [
   token("${", "punctuation.special", pushState("template")),
   on("$", literal("$"), ...ident, paint("variable")),
 ];
+const dollars = slot.run("interpolation-dollars", { scope: "frame" });
+const templateIdent = choice(ident, [literal("`"), bytes(except(all, "`\r\n")), literal("`")]);
+// A following brace or identifier rules out another dollar after the sigil.
+const sigil = matchRun(dollars, { relation: "prefix" });
+const multiInterpolation = [
+  on("$", sigil, literal("{"), paint("punctuation.special"), pushState("template")),
+  on("$", sigil, templateIdent, paint("variable")),
+  on("$", matchRun(dollars, { relation: "excess" }), paint("string")),
+  on("$", bytes("$"), paint("string")),
+];
+const stringEnd = [token('"', "string", popState()), redispatch("\n", popState())];
+const rawStringEnd = token('"""', "string", popState());
+
 const code = [
   on("#", lineStart(), literal("#!"), paint("comment"), pushState("lineComment")),
   token("//", "comment", pushState("lineComment")),
   token("/*", "comment", pushState("blockComment")),
+  on(
+    "$",
+    bytes("$"), // An explicit one-dollar prefix is legal but redundant.
+    lookahead(literal('"')),
+    paint("string"),
+    pushState("multiStringOpen"),
+    saveRun(dollars),
+  ),
+  on("$", bytes("$"), paint("plain")),
   token('"""', "string", pushState("rawString")),
   token('"', "string", pushState("string")),
   token("'", "string", pushState("char")),
@@ -327,16 +352,17 @@ export default defineGrammar({
         ...code,
       ],
     },
-    string: {
+    string: { style: "string", arms: [escape, ...interpolation, ...stringEnd] },
+    rawString: { style: "string", arms: [...interpolation, rawStringEnd] },
+    multiStringOpen: {
       style: "string",
       arms: [
-        escape,
-        ...interpolation,
-        token('"', "string", popState()),
-        redispatch("\n", popState()),
+        token('"""', "string", setState("multiRawString")),
+        token('"', "string", setState("multiString")),
       ],
     },
-    rawString: { style: "string", arms: [...interpolation, token('"""', "string", popState())] },
+    multiString: { style: "string", arms: [escape, ...multiInterpolation, ...stringEnd] },
+    multiRawString: { style: "string", arms: [...multiInterpolation, rawStringEnd] },
     char: {
       style: "string",
       arms: [escape, token("'", "string", popState()), redispatch("\n", popState())],

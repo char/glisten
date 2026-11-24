@@ -183,7 +183,12 @@ export function lowerSameRun(
       ? `(br_if ${done}
         (i32.ge_u ${matchedLength} (local.get ${length})))`
       : "";
-  const comparison = relation === "exact" ? "i32.ne" : "i32.lt_u";
+  const comparison =
+    relation === "exact" ? "i32.ne" : relation === "excess" ? "i32.le_u" : "i32.lt_u";
+  const reserveSuffix =
+    relation === "excess"
+      ? `(local.set $matchCursor (i32.sub (local.get $matchCursor) (local.get ${length})))`
+      : "";
   return `(br_if ${fail} (i32.eqz (local.get ${length})))
     (local.set ${start} (local.get $matchCursor))
     (block ${done} (loop ${more} ${prefixLimit}
@@ -193,7 +198,8 @@ export function lowerSameRun(
       (local.set $matchCursor (i32.add (local.get $matchCursor) (i32.const 1)))
       (br ${more})))
     (br_if ${fail}
-      (${comparison} ${matchedLength} (local.get ${length})))`;
+      (${comparison} ${matchedLength} (local.get ${length})))
+    ${reserveSuffix}`;
 }
 
 export function lowerCounterZero(index: number, fail: string): string {

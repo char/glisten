@@ -162,6 +162,8 @@ whole sequence has zero length fails.
   for `relation: "exact"`. It does not consume a prefix of a longer run in
   exact mode. `relation: "prefix"` consumes exactly the saved length, even
   when more of the saved byte follows, and fails if fewer bytes are available.
+  `relation: "excess"` requires a strictly longer run and consumes only its
+  excess prefix, leaving a suffix of exactly the saved length unconsumed.
   `separatedRun(set, separators, min = 1)` selects the first byte
   from `set`, then greedily consumes that same byte and separator bytes,
   including trailing separators. It requires at least `min` occurrences of
