@@ -76,14 +76,15 @@ const quoteStyles = [
 ] as const;
 const stringOpeners = quoteStyles.flatMap(([quote, suffix]) => {
   return [
+    // Template strings share f-string lexical rules, including in their raw forms.
     on(
-      "fFrR",
-      choice([byte("fF"), byte("rR")], [byte("rR"), byte("fF")]),
+      "fFtTrR",
+      choice([byte("fFtT"), byte("rR")], [byte("rR"), byte("fFtT")]),
       literal(quote),
       paint("string"),
       pushState("rf" + suffix),
     ),
-    on("fF", byte("fF"), literal(quote), paint("string"), pushState("f" + suffix)),
+    on("fFtT", byte("fFtT"), literal(quote), paint("string"), pushState("f" + suffix)),
     on(
       "rRbB",
       choice([byte("rR"), optional(byte("bB"))], [byte("bB"), byte("rR")]),
