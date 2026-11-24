@@ -3,11 +3,12 @@ import {
   byteSet,
   bytes,
   character,
-  choice,
   classify,
   keywordTable,
   literal,
   lookahead,
+  notLookahead,
+  notNext,
   on,
   oneOf,
   openInjection,
@@ -16,13 +17,12 @@ import {
   popState,
   pushState,
   range,
-  notNext,
   redispatch,
   setState,
   token,
   union,
 } from "#/grammar/mod.ts";
-import { triviaMatch } from "./trivia.ts";
+import { sameLineTrivia, triviaMatch } from "./trivia.ts";
 
 const digit = range("0", "9");
 const upper = range("A", "Z");
@@ -139,9 +139,44 @@ function returnType(position: "start" | "after", kind: "ordinary" | "arrow") {
   ];
 }
 
+const typeDeclarationName = (head: string) =>
+  on(start, ...ident, paint("type"), setState(head), pushState("tsOptionalTypeParameters"));
+
 export const typeStates = {
   tsType: { style: "plain" as const, arms: typeExpression("root") },
   tsAngle: { style: "plain" as const, arms: typeExpression("angle") },
+  tsOptionalTypeParameters: {
+    style: "plain" as const,
+    arms: [
+      ...trivia,
+      token("<", "punctuation.bracket", popState(), pushState("tsTypeParameterStart")),
+    ],
+    otherwise: [popState()],
+  },
+  tsTypeParameterStart: {
+    style: "plain" as const,
+    arms: [
+      ...trivia,
+      // A modifier needs a following name: `out` is the name in both `<out>` and `<out extends T>`.
+      ...["in", "out", "const"].map((word) =>
+        on(
+          word[0]!,
+          literal(word),
+          notNext(rest),
+          lookahead(sameLineTrivia, notLookahead(literal("extends"), notNext(rest)), byte(start)),
+          paint("keyword"),
+        ),
+      ),
+    ],
+    otherwise: [setState("tsTypeParameters")],
+  },
+  tsTypeParameters: {
+    style: "plain" as const,
+    arms: [
+      token(",", "punctuation.delimiter", setState("tsTypeParameterStart")),
+      ...typeExpression("angle"),
+    ],
+  },
   tsTypeParenStart: {
     style: "plain" as const,
     arms: [
@@ -242,16 +277,12 @@ export const typeStates = {
   },
   tsAliasName: {
     style: "plain" as const,
-    arms: [...trivia, on(start, ...ident, paint("type"), setState("tsAliasAfter"))],
+    arms: [...trivia, typeDeclarationName("tsAliasAfter")],
     otherwise: [popState()],
   },
   tsAliasAfter: {
     style: "plain" as const,
-    arms: [
-      ...trivia,
-      token("<", "punctuation.bracket", pushState("tsAngle")),
-      token("=", "operator", setState("tsAliasDone"), pushState("tsType")),
-    ],
+    arms: [...trivia, token("=", "operator", setState("tsAliasDone"), pushState("tsType"))],
     otherwise: [popState()],
   },
   tsAliasDone: { style: "plain" as const, arms: [], otherwise: [popState()] },
@@ -260,7 +291,17 @@ export const typeStates = {
     arms: [
       ...trivia,
       token("{", "punctuation.bracket", setState("tsClassStart")),
-      on(start, ...ident, paint("type"), setState("tsClassHead")),
+      token("<", "punctuation.bracket", setState("tsClassHead"), pushState("tsTypeParameterStart")),
+      on("e", literal("extends"), notNext(rest), paint("keyword"), setState("tsClassHead")),
+      on(
+        "i",
+        literal("implements"),
+        notNext(rest),
+        lookahead(triviaMatch, byte(start)),
+        paint("keyword"),
+        setState("tsClassHead"),
+      ),
+      typeDeclarationName("tsClassHead"),
     ],
     otherwise: [popState()],
   },
@@ -285,7 +326,7 @@ export const typeStates = {
     arms: [
       ...trivia,
       token("*", "operator"),
-      token("<", "punctuation.bracket", pushState("tsAngle")),
+      token("<", "punctuation.bracket", pushState("tsTypeParameterStart")),
       on(start, ...ident, paint("function")),
       token("(", "punctuation.bracket", setState("tsFunctionAfter"), pushState("parenValue")),
     ],
@@ -314,7 +355,7 @@ export const typeStates = {
   tsArrowReturnAfter: { style: "plain" as const, arms: returnType("after", "arrow") },
   tsInterfaceName: {
     style: "plain" as const,
-    arms: [...trivia, on(start, ...ident, paint("type"), setState("tsInterfaceHead"))],
+    arms: [...trivia, typeDeclarationName("tsInterfaceHead")],
     otherwise: [popState()],
   },
   tsInterfaceHead: {
