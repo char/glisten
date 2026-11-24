@@ -29,7 +29,12 @@ const valueTail = except(byteSet({ ranges: [[0, 255]] }), " \t\r\n,]}#");
 const valueBefore = except(byteSet({ ranges: [[0, 255]] }), " \t\r\n[,{=");
 const decimals = union(digit, "_");
 const two = bytes(digit, { min: 2, max: 2 });
-const time = [two, literal(":"), two, literal(":"), two, optional(literal("."), bytes(digit))];
+const time = [
+  two,
+  literal(":"),
+  two,
+  optional(literal(":"), two, optional(literal("."), bytes(digit))),
+];
 const date = [bytes(digit, { min: 4, max: 4 }), literal("-"), two, literal("-"), two];
 const comment = token("#", "comment", pushState("comment"));
 const key = [
@@ -63,10 +68,11 @@ const value = (after: string) => [
       ...time,
       optional(choice([byte("Zz")], [byte("+-"), two, literal(":"), two])),
     ),
+    notNext(valueTail),
     paint("number"),
     setState(after),
   ),
-  on("0123456789", ...time, paint("number"), setState(after)),
+  on("0123456789", ...time, notNext(valueTail), paint("number"), setState(after)),
   on(
     "+-0123456789in",
     previousNotIn(valueBefore),
@@ -95,6 +101,7 @@ const escape = on(
   "\\",
   literal("\\"),
   choice(
+    [literal("x"), bytes(unicodeHex, { min: 2, max: 2 })],
     [literal("u"), scalar16],
     [
       literal("U"),
@@ -104,7 +111,7 @@ const escape = on(
         [literal("0010"), bytes(unicodeHex, { min: 4, max: 4 })],
       ),
     ],
-    [byte(`btnfr"\\`)],
+    [byte(`btnfre"\\`)],
   ),
   paint("string.escape"),
 );
@@ -150,15 +157,17 @@ export default defineGrammar({
     inlineKey: {
       style: "plain",
       arms: [
+        comment,
         token("}", "punctuation.bracket", popState()),
         ...key,
         token("=", "operator", setState("inlineValue")),
       ],
     },
-    inlineValue: { style: "plain", arms: value("inlineAfter") },
+    inlineValue: { style: "plain", arms: [comment, ...value("inlineAfter")] },
     inlineAfter: {
       style: "plain",
       arms: [
+        comment,
         token("}", "punctuation.bracket", popState()),
         token(",", "punctuation.delimiter", setState("inlineKey")),
       ],
