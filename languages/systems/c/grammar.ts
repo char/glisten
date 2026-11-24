@@ -125,6 +125,7 @@ export function c(extension?: CExtension) {
     .split(/\s+/);
   ext?.keywords?.(keywords);
   ext?.types?.(types);
+  const c23Constants = ext ? [] : keywordTable(["nullptr"], "constant.builtin");
   const cases = [
     ...keywordTable(
       keywords.filter((word) => word !== "typedef"),
@@ -137,6 +138,7 @@ export function c(extension?: CExtension) {
       then: [paint("keyword"), pushState(ext?.aggregateHead ?? "aggregateHead")],
     })),
     ...keywordTable(["NULL", ...(ext?.constants ?? ["true", "false"])], "constant.builtin"),
+    ...c23Constants,
     ...(ext?.wordCases ?? []),
     { text: "enum", then: [paint("keyword"), pushState("tag")] },
     { text: "goto", then: [paint("keyword"), pushState("gotoLabel")] },
@@ -159,6 +161,7 @@ export function c(extension?: CExtension) {
   const fieldCases = [
     ...keywordTable(keywords, "keyword"),
     ...keywordTable(types, "type", () => [pushState("fieldDecl")]),
+    ...c23Constants,
     ...["struct", "union"].map((text) => ({
       text,
       then: [paint("keyword"), pushState("fieldDecl"), pushState("aggregateHead")],
@@ -447,7 +450,9 @@ export function c(extension?: CExtension) {
             ...ident,
             classify(
               [
-                { text: "include", then: [paint("keyword"), setState("include")] },
+                ...keywordTable(ext ? ["include"] : ["include", "embed"], "keyword", () => [
+                  setState("include"),
+                ]),
                 ...(ext?.directiveCases ?? []),
               ],
               [paint("keyword"), setState("directive")],
