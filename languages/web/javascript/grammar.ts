@@ -140,6 +140,15 @@ const number = (after: string) =>
     setState(after),
   );
 const hex = union(digit, range("a", "f"), range("A", "F"));
+const identifierEscape = [
+  literal("\\u"),
+  choice([bytes(hex, { min: 4, max: 4 })], [literal("{"), bytes(hex), literal("}")]),
+];
+const privateName = [
+  literal("#"),
+  choice([byte(start)], identifierEscape),
+  repeat(choice([bytes(rest)], identifierEscape)),
+];
 const escapeContent = choice(
   [literal("\r\n")],
   [literal("u{"), bytes(hex, { min: 1, max: 6 }), literal("}")],
@@ -384,6 +393,7 @@ function code(
         ]
       : []),
     ...(context === "root" || context === "brace" ? [usingDeclaration(value, types)] : []),
+    on("#", ...privateName, paint("variable.member"), setState(after)),
     on(freeStart, ...ident, callAhead, paint("function"), setState(after)),
     on(reservedStart, ...ident, callAhead, words("function")),
     on(upper, ...namedConstant, paint("constant"), setState(after)),
@@ -726,6 +736,7 @@ export function javascript({
           on(" \t\r\n", bytes(" \t\r\n"), paint("plain")),
           ...comments,
           on(start, ...ident, paint("variable.member"), popState()),
+          on("#", ...privateName, paint("variable.member"), popState()),
         ],
         otherwise: [popState()],
       },
