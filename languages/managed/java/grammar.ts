@@ -22,6 +22,7 @@ import {
   token,
   union,
 } from "#/grammar/mod.ts";
+import type { Style } from "#/grammar/styles.ts";
 
 const digit = range("0", "9");
 const hex = union(digit, range("a", "f"), range("A", "F"));
@@ -41,6 +42,7 @@ const keywords = `
 `
   .trim()
   .split(/\s+/);
+const primitiveTypes = "boolean byte char double float int long short".split(" ");
 const cases = [
   ...keywordTable(
     keywords.filter((word) => !["class", "interface", "for", "case"].includes(word)),
@@ -52,7 +54,7 @@ const cases = [
   })),
   { text: "for", then: [paint("keyword"), pushState("forHead")] },
   { text: "case", then: [paint("keyword"), pushState("caseHead")] },
-  ...keywordTable(`boolean byte char double float int long short void`.trim().split(/\s+/), "type"),
+  ...keywordTable([...primitiveTypes, "void"], "type"),
   ...keywordTable(["true", "false", "null"], "constant.builtin"),
 ];
 const escape = on(
@@ -66,9 +68,27 @@ const escape = on(
   ),
   paint("string.escape"),
 );
-const code = [
+const comments = [
   token("//", "comment", pushState("lineComment")),
   token("/*", "comment", pushState("blockComment")),
+];
+const trivia = [on(" \t\r\n\f", bytes(" \t\r\n\f"), paint("plain")), ...comments];
+const attribute = [literal("@"), ...ident, repeat(literal("."), ...ident)];
+const words = (table = cases, next?: string) => {
+  const styled = (style: Style) => (next ? [paint(style), setState(next)] : [paint(style)]);
+  return [
+    on(
+      start,
+      ...ident,
+      lookahead(bytes(" \t\r\n", { min: 0 }), literal("(")),
+      classify(table, styled("function")),
+    ),
+    on(range("A", "Z"), ...ident, classify(table, styled("type"))),
+    on(start, ...ident, classify(table, styled("variable"))),
+  ];
+};
+const code = [
+  ...comments,
   on(
     '"',
     literal('"""'),
@@ -80,7 +100,7 @@ const code = [
   token('"', "string", pushState("string")),
   token("'", "string", pushState("char")),
   on("@", literal("@interface"), notNext(rest), paint("keyword")),
-  on("@", literal("@"), ...ident, repeat(literal("."), ...ident), paint("attribute")),
+  on("@", ...attribute, paint("attribute")),
   on(
     ".0123456789",
     choice(
@@ -122,14 +142,7 @@ const code = [
     lookahead(bytes(" \t\r\n"), choice([literal("class")], [literal("interface")]), notNext(rest)),
     paint("keyword"),
   ),
-  on(
-    start,
-    ...ident,
-    lookahead(bytes(" \t\r\n", { min: 0 }), literal("(")),
-    classify(cases, [paint("function")]),
-  ),
-  on(range("A", "Z"), ...ident, classify(cases, [paint("type")])),
-  on(start, ...ident, classify(cases, [paint("variable")])),
+  ...words(),
   token("->", "operator"),
   token("::", "operator"),
   token(oneOf("[]"), "punctuation.bracket"),
@@ -162,6 +175,24 @@ const braces = (parent: "root" | "paren") => [
   token("}", "punctuation.bracket", popState()),
   token("(", "punctuation.bracket", pushState("paren")),
 ];
+// Reserved words such as `instanceof` cannot serve as a type name or binding.
+const caseWords = (next: "casePatternTail" | "caseGuard", allowed: readonly string[]) =>
+  words(
+    cases.map(({ text, then }) => ({
+      text,
+      then: [setState(allowed.includes(text) ? next : "caseLabel"), ...then],
+    })),
+    next,
+  );
+const patternAnnotation = on("@", ...attribute, paint("attribute"), pushState("caseAnnotation"));
+const typeArguments = on(
+  "<",
+  literal("<"),
+  notNext("=<"),
+  paint("operator"),
+  pushState("caseTypeArgs"),
+);
+
 export default defineGrammar({
   name: "java",
   extensions: ["java"],
@@ -234,6 +265,63 @@ export default defineGrammar({
       otherwise: [popState()],
     },
     caseHead: {
+      style: "plain",
+      arms: [
+        ...trivia,
+        on("f", literal("final"), notNext(rest), paint("keyword")),
+        patternAnnotation,
+        ...caseWords("casePatternTail", primitiveTypes),
+      ],
+      otherwise: [setState("caseLabel")],
+    },
+    casePatternTail: {
+      style: "plain",
+      arms: [
+        ...trivia,
+        token(".", "punctuation.delimiter", setState("caseHead")),
+        typeArguments,
+        patternAnnotation,
+        token("[", "punctuation.bracket", setState("caseArrayDim")),
+        token("(", "punctuation.bracket", setState("caseGuard"), pushState("paren")),
+        ...caseWords("caseGuard", ["_"]),
+      ],
+      otherwise: [setState("caseLabel")],
+    },
+    caseTypeArgs: {
+      style: "plain",
+      arms: [
+        ...trivia,
+        patternAnnotation,
+        typeArguments,
+        token(">", "operator", popState()),
+        token(oneOf("[]"), "punctuation.bracket"),
+        token(oneOf(",."), "punctuation.delimiter"),
+        token("?", "operator"),
+        ...words(),
+      ],
+      otherwise: [popState()],
+    },
+    caseArrayDim: {
+      style: "plain",
+      arms: [...trivia, token("]", "punctuation.bracket", setState("casePatternTail"))],
+      otherwise: [setState("caseLabel")],
+    },
+    caseAnnotation: {
+      style: "plain",
+      arms: [...trivia, token("(", "punctuation.bracket", setState("paren"))],
+      otherwise: [popState()],
+    },
+    // Only a consumed binding or a closed record pattern can lead to a guard.
+    caseGuard: {
+      style: "plain",
+      arms: [
+        ...trivia,
+        on("w", literal("when"), notNext(rest), paint("keyword"), setState("caseLabel")),
+        token(",", "punctuation.delimiter", setState("caseHead")),
+      ],
+      otherwise: [setState("caseLabel")],
+    },
+    caseLabel: {
       style: "plain",
       arms: [
         token(":", "punctuation.delimiter", popState(), setState("statement")),
