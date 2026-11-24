@@ -16,14 +16,13 @@ import {
   popState,
   pushState,
   range,
-  repeat,
-  except,
   notNext,
   redispatch,
   setState,
   token,
   union,
 } from "#/grammar/mod.ts";
+import { triviaMatch } from "./trivia.ts";
 
 const digit = range("0", "9");
 const upper = range("A", "Z");
@@ -48,18 +47,6 @@ const comments = [
   token("/*", "comment", pushState("blockComment")),
 ];
 const trivia = [on(" \t\r\n", bytes(" \t\r\n"), paint("plain")), ...comments];
-const allBytes = byteSet({ ranges: [[0, 255]] });
-const triviaMatch = repeat(
-  choice(
-    [bytes(" \t\r\n")],
-    [literal("//"), bytes(except(allBytes, "\r\n"), { min: 0 })],
-    [
-      literal("/*"),
-      repeat(choice([bytes(except(allBytes, "*"))], [literal("*"), notNext("/")])),
-      literal("*/"),
-    ],
-  ),
-);
 const words = classify(
   [
     ...keywordTable(

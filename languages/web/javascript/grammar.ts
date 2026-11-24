@@ -12,6 +12,7 @@ import {
   keywordTable,
   literal,
   lookahead,
+  notLookahead,
   notNext,
   on,
   oneOf,
@@ -27,6 +28,7 @@ import {
   token,
   union,
 } from "#/grammar/mod.ts";
+import { sameLineTrivia, triviaMatch } from "./trivia.ts";
 import { namedConstant, typeStates } from "./types.ts";
 
 const digit = range("0", "9");
@@ -76,6 +78,43 @@ const comments = [
   ),
   token("/*", "comment", pushState("blockComment")),
 ];
+const trivia = [on(" \t\r\n", bytes(" \t\r\n"), paint("plain")), ...comments];
+const word = (text: string) => [literal(text), notNext(rest)];
+
+function usingDeclaration(value: string, types: boolean, loop?: "sync" | "async") {
+  const initialized = [
+    ...ident,
+    triviaMatch,
+    choice([literal("="), notNext("=>")], ...(types ? [[literal(":")]] : [])),
+  ];
+  // In a for head, `using of` and `using in` can start loops over an existing variable.
+  // A classic for head can also start with an expression such as `using instanceof of`.
+  const expressionWords = [
+    ...(loop === "sync" ? ["of"] : []),
+    "in",
+    "instanceof",
+    ...(types ? ["as", "satisfies"] : []),
+  ];
+  const binding = loop
+    ? [
+        choice(initialized, [
+          notLookahead(choice(...expressionWords.map(word))),
+          ...ident,
+          triviaMatch,
+          ...word("of"),
+        ]),
+      ]
+    : initialized;
+  return on(
+    "u",
+    ...word("using"),
+    lookahead(sameLineTrivia, ...binding),
+    paint("keyword"),
+    setState(value),
+    pushState(types ? "tsBinding" : "usingBinding"),
+  );
+}
+
 const number = (after: string) =>
   on(
     ".0123456789",
@@ -344,6 +383,7 @@ function code(
           ),
         ]
       : []),
+    ...(context === "root" || context === "brace" ? [usingDeclaration(value, types)] : []),
     on(freeStart, ...ident, callAhead, paint("function"), setState(after)),
     on(reservedStart, ...ident, callAhead, words("function")),
     on(upper, ...namedConstant, paint("constant"), setState(after)),
@@ -527,20 +567,45 @@ export function javascript({
       forHead: {
         style: "plain",
         arms: [
-          on(" \t\r\n", bytes(" \t\r\n"), paint("plain")),
-          ...comments,
-          on(
-            "a",
-            ...ident,
-            classify(
-              [{ text: "await", then: [paint("keyword"), setState("controlHead")] }],
-              [paint("variable"), popState()],
-            ),
-          ),
-          token("(", "punctuation.bracket", setState("controlParenValue")),
+          ...trivia,
+          on("a", ...word("await"), paint("keyword")),
+          token("(", "punctuation.bracket", setState("forBinding")),
         ],
         otherwise: [popState()],
       },
+      forBinding: {
+        style: "plain",
+        arms: [
+          ...trivia,
+          on(
+            "a",
+            ...word("await"),
+            lookahead(sameLineTrivia, ...word("using")),
+            paint("keyword"),
+            setState("forAwaitUsing"),
+          ),
+          usingDeclaration("controlParenValue", types, "sync"),
+        ],
+        otherwise: [setState("controlParenValue")],
+      },
+      forAwaitUsing: {
+        style: "plain",
+        arms: [...trivia, usingDeclaration("controlParenValue", types, "async")],
+        otherwise: [setState("controlParenValue")],
+      },
+      ...(!types
+        ? {
+            usingBinding: {
+              style: "plain" as const,
+              arms: [
+                ...trivia,
+                on(upper, ...namedConstant, paint("constant"), popState()),
+                on(start, ...ident, paint("variable"), popState()),
+              ],
+              otherwise: [popState()],
+            },
+          }
+        : {}),
       controlHead: {
         style: "plain",
         arms: [
