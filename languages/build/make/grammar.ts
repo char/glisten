@@ -455,7 +455,15 @@ const states: Record<string, State> = {
   ...mode("custom"),
   ...expansions("make"),
   ...expansions("shell"),
-  comment: { style: "comment", arms: [redispatch("\n", popState())] },
+  comment: {
+    style: "comment",
+    arms: [
+      // Consume pairs first so only an odd trailing run can continue the comment.
+      token("\\\\", "comment"),
+      on("\\", literal("\\"), optional(literal("\r")), literal("\n"), paint("comment")),
+      redispatch("\n", popState()),
+    ],
+  },
 };
 export default defineGrammar({
   name: "make",
