@@ -87,11 +87,62 @@ export function lowerSequence(
   return code.join("\n");
 }
 
+/** Dispatch on a shared input byte without reordering overlapping alternatives. */
+function lowerLiteralChoice(
+  alternatives: readonly (readonly Matcher[])[],
+  fail: string,
+  context: LowerContext,
+): string | undefined {
+  if (alternatives.length < 6) return;
+  const buckets = new Map<number, Matcher[][]>();
+  for (const [head, ...tail] of alternatives) {
+    if (head?.kind !== "literal" || head.text.length === 0) return;
+    const byte = head.text.charCodeAt(0);
+    if (byte >= 128) return; // slice(1) must remove exactly one UTF-8 byte
+    if (head.text.length > 1) tail.unshift({ kind: "literal", text: head.text.slice(1) });
+    let bucket = buckets.get(byte);
+    if (!bucket) buckets.set(byte, (bucket = []));
+    bucket.push(tail);
+  }
+  if (buckets.size < 4) return;
+
+  const start = context.save();
+  const done = context.fresh("choiceDone");
+  const miss = context.fresh("choiceMiss");
+  const first = Math.min(...buckets.keys());
+  const table = Array<string>(Math.max(...buckets.keys()) - first + 1).fill(miss);
+  const blocks = Array.from(buckets, ([byte, tails]) => {
+    const label = context.fresh("choiceByte");
+    table[byte - first] = label;
+    const body =
+      tails.length === 1
+        ? lowerSequence(tails[0]!, miss, context)
+        : lowerEither({ kind: "either", alternatives: tails }, miss, context);
+    return { label, body };
+  });
+  const byte = `(i32.load8_u (i32.add (local.get $input) (local.get ${start})))`;
+  const dispatch = `(br_table ${table.join(" ")} ${miss} (i32.sub ${byte} (i32.const ${first})))`;
+  const branches = blocks.reduce(
+    (inner, { label, body }) => `(block ${label} ${inner}) ${body} (br ${done})`,
+    dispatch,
+  );
+  return `(br_if ${fail} (i32.ge_u (local.get $matchCursor) (local.get $limit)))
+    (local.set ${start} (local.get $matchCursor))
+    (local.set $matchCursor (i32.add (local.get $matchCursor) (i32.const 1)))
+    (block ${done}
+      (block ${miss} ${branches})
+      (local.set $matchCursor (local.get ${start}))
+      (br ${fail}))`;
+}
+
 function lowerEither(
   m: Extract<Matcher, { kind: "either" }>,
   fail: string,
   context: LowerContext,
 ): string {
+  const dispatch = lowerLiteralChoice(m.alternatives, fail, context);
+  if (dispatch !== undefined) return dispatch;
+
   const { fresh, save } = context;
   const start = save();
   const done = fresh("either");
