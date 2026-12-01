@@ -40,7 +40,14 @@ export function recordWriters(options: {
    * Otherwise it runs before every write, and may also charge for the write.
    */
   lazyReserve?: boolean;
-}): { emit: Def; emitRaw: Def; limit: Def; grow: Def; init: Fragment } {
+}): {
+  emit: Def;
+  emitRaw: Def;
+  limit: Def;
+  grow: Def;
+  init: Fragment;
+  writeFinalSpan: (span: PendingSpan) => Fragment;
+} {
   const { base, fail: failDef, reserveOutput, lazyReserve } = options;
   const limit = global("outLimit", () => wat`(mut i32) (i32.const 0)`);
   const memoryBytes = wat`(i64.shl (i64.extend_i32_u (memory.size)) (i64.const ${pageShift}))`;
@@ -66,24 +73,31 @@ export function recordWriters(options: {
             (then (call ${failDef})))))
       ${refreshLimit}`,
   );
-  const growForRecord = wat`(call ${grow}
-    (i64.add (i64.extend_i32_u (local.get $output)) (i64.const ${record.bytes})))`;
-  const makeRoom = lazyReserve
-    ? wat`(if (i32.ge_u (local.get $output) (global.get ${limit})) (then ${growForRecord}))`
-    : growForRecord;
+  const writeRecord = (output: Fragment, end: Fragment, style: Fragment) => {
+    const growForRecord = wat`(call ${grow}
+      (i64.add (i64.extend_i32_u ${output}) (i64.const ${record.bytes})))`;
+    const makeRoom = lazyReserve
+      ? wat`(if (i32.ge_u ${output} (global.get ${limit})) (then ${growForRecord}))`
+      : growForRecord;
+    return wat`${makeRoom}
+      (i32.store ${output} ${end})
+      (i32.store ${recordWordOffset} ${output} ${style})
+      (i32.add ${output} (i32.const ${record.bytes}))`;
+  };
   const body = (styleEncoding: "raw" | "mapped") => {
-    const style =
-      styleEncoding === "raw" ? wat`(local.get $style)` : hostStyle(base, wat`(local.get $style)`);
-    return wat`
-      (param $output i32) (param $end i32) (param $style i32) (result i32)
-      ${makeRoom}
-      (i32.store (local.get $output) (local.get $end))
-      (i32.store ${recordWordOffset} (local.get $output) ${style})
-      (i32.add (local.get $output) (i32.const ${record.bytes}))`;
+    const index = wat`(local.get $style)`;
+    const style = styleEncoding === "raw" ? index : hostStyle(base, index);
+    return wat`(param $output i32) (param $end i32) (param $style i32) (result i32)
+      ${writeRecord(wat`(local.get $output)`, wat`(local.get $end)`, style)}`;
   };
   return {
     emit: func("emit", () => body("mapped")),
     emitRaw: func("emitRaw", () => body("raw")),
+    writeFinalSpan: ({ out, pendingEnd, pendingStyle }) => {
+      const style = hostStyle(base, wat`(local.get ${pendingStyle})`);
+      return wat`${writeRecord(wat`(local.get ${out})`, wat`(local.get ${pendingEnd})`, style)}
+        (local.set ${out})`;
+    },
     limit,
     grow,
     init: refreshLimit,

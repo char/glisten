@@ -1,6 +1,6 @@
 import { record } from "#/abi/mod.ts";
 import { wat as fragment, type Def, type Fragment, type Local } from "#/testing/wat/mod.ts";
-import { emitGroup, emitPending, flushSpan, recordWriters } from "./runtime.ts";
+import { emitGroup, flushSpan, type recordWriters } from "./runtime.ts";
 import type { Grammar } from "#/grammar/mod.ts";
 import { columnValueMask } from "./slots.ts";
 import { queueSweepCode } from "./shell.ts";
@@ -449,7 +449,8 @@ export function emitHighlight(context: {
   } else if (hasWrap) {
     flushDocument = renderInline(flushSpan(simpleSpan, records.emit));
   } else {
-    flushDocument = renderInline(emitPending(simpleSpan, records.emit));
+    // Leave the mapped writer with one call site, in the token loop.
+    flushDocument = renderInline(records.writeFinalSpan(simpleSpan));
   }
   // Lazy record writes reserve scratch only near the limit, so each document settles its peak.
   const reserveDocumentOutput = scratch
