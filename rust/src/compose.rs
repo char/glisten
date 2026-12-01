@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{borrow::Cow, iter::Peekable, ops::Range, vec::IntoIter};
 
 use anyhow::{Context, ensure};
 
@@ -8,6 +8,14 @@ use crate::{Error, Group, Highlight, Highlighter, Result, Span};
 struct Injection {
     language: String,
     pieces: Vec<Range<usize>>,
+}
+
+struct ChildDocument<'a> {
+    label: String,
+    text: Cow<'a, str>,
+    spans: Peekable<IntoIter<Span>>,
+    groups: Vec<Group>,
+    position: usize,
 }
 
 enum Part {
@@ -150,88 +158,83 @@ impl Highlighter {
             at += 1;
         }
         ensure!(position == source.len(), "records do not tile source");
+        let mut result = Highlight::default();
         let mut children = Vec::with_capacity(injections.len());
-        for injection in &injections {
+        for injection in injections {
             let label = self
                 .names
                 .get(&injection.language.to_ascii_lowercase())
                 .map(|&index| self.runtime.manifest(index).language.clone())
                 .unwrap_or_else(|| "plain".to_owned());
-            let text = injection
-                .pieces
-                .iter()
-                .map(|range| &source[range.clone()])
-                .collect::<String>();
-            let mut child = self.compose(&injection.language, &text, depth + 1)?;
-            let mut mapped = Highlight {
-                missing: child.missing,
-                ..Highlight::default()
+            let text = match injection.pieces.as_slice() {
+                [piece] => Cow::Borrowed(&source[piece.clone()]),
+                pieces => Cow::Owned(pieces.iter().map(|r| &source[r.clone()]).collect()),
             };
-            for span in child.spans {
-                for range in map_range(&injection.pieces, &span.range) {
-                    mapped.spans.push(Span {
-                        range,
-                        style: span.style,
-                    });
-                }
-            }
-            for group in child.groups.drain(..) {
-                let ranges = map_range(&injection.pieces, &group.range);
-                let value = group
-                    .value
-                    .or_else(|| (ranges.len() > 1).then(|| text[group.range.clone()].to_owned()));
-                for range in ranges {
-                    mapped.groups.push(Group {
-                        range,
-                        style: group.style,
-                        value: value.clone(),
-                    });
-                }
-            }
-            children.push((label, mapped));
-        }
-        let mut result = Highlight::default();
-        let mut cursors = vec![0; children.len()];
-        for part in parts {
-            match part {
-                Part::Span(span) => push_span(&mut result.spans, span),
-                Part::Group(group) => result.groups.push(group),
-                Part::Segment { injection, range } => {
-                    let (label, child) = &children[injection];
-                    let cursor = &mut cursors[injection];
-                    while let Some(span) = child
-                        .spans
-                        .get(*cursor)
-                        .filter(|span| span.range.start < range.end)
-                    {
-                        push_span(&mut result.spans, span.clone());
-                        *cursor += 1;
-                    }
-                    result.groups.extend(
-                        child
-                            .groups
-                            .iter()
-                            .filter(|group| {
-                                range.start <= group.range.start && group.range.end <= range.end
-                            })
-                            .cloned(),
-                    );
-                    result.groups.push(Group {
-                        range,
-                        style: crate::LANGUAGE_STYLE,
-                        value: Some(label.clone()),
-                    });
-                }
-            }
-        }
-        for (_, child) in children {
+            let child = self.compose(&injection.language, &text, depth + 1)?;
             for name in child.missing {
                 if !result.missing.contains(&name) {
                     result.missing.push(name);
                 }
             }
+            children.push(ChildDocument {
+                label,
+                text,
+                spans: child.spans.into_iter().peekable(),
+                groups: child.groups,
+                position: 0,
+            });
+        }
+        for part in parts {
+            match part {
+                Part::Span(span) => push_span(&mut result.spans, span),
+                Part::Group(group) => result.groups.push(group),
+                Part::Segment { injection, range } => {
+                    children[injection].append_piece(&mut result, range)
+                }
+            }
         }
         Ok(result)
+    }
+}
+
+impl ChildDocument<'_> {
+    fn append_piece(&mut self, result: &mut Highlight, range: Range<usize>) {
+        let start = self.position;
+        let end = start + range.len();
+        let project = |at: usize| range.start + (at.clamp(start, end) - start);
+        // Spans tile the logical document. A span crossing a gap resumes in the next piece.
+        while let Some(span) = self.spans.peek().filter(|s| s.range.start < end) {
+            push_span(
+                &mut result.spans,
+                Span {
+                    range: project(span.range.start)..project(span.range.end),
+                    style: span.style,
+                },
+            );
+            if span.range.end > end {
+                break;
+            }
+            self.spans.next();
+        }
+        for group in &self.groups {
+            if group.range.start < end && group.range.end > start {
+                let crosses_gap = group.range.start < start || end < group.range.end;
+                result.groups.push(Group {
+                    range: project(group.range.start)..project(group.range.end),
+                    style: group.style,
+                    value: group
+                        .value
+                        .clone()
+                        .or_else(|| crosses_gap.then(|| self.text[group.range.clone()].to_owned())),
+                });
+            }
+        }
+        self.position = end;
+        result.groups.push(Group {
+            range,
+            style: crate::LANGUAGE_STYLE,
+            value: Some(self.label.clone()),
+        });
     }
 }
 
@@ -244,23 +247,4 @@ fn push_span(spans: &mut Vec<Span>, span: Span) {
     } else {
         spans.push(span);
     }
-}
-
-fn map_range(pieces: &[Range<usize>], range: &Range<usize>) -> Vec<Range<usize>> {
-    let mut offset = 0;
-    let mut mapped = Vec::new();
-    for piece in pieces {
-        let end = offset + piece.len();
-        if range.start < end && range.end > offset {
-            mapped.push(
-                piece.start + range.start.saturating_sub(offset)
-                    ..piece.start + (range.end.min(end) - offset),
-            );
-        }
-        offset = end;
-        if offset >= range.end {
-            break;
-        }
-    }
-    mapped
 }
