@@ -7,12 +7,15 @@ import {
   defineGrammar,
   except,
   keywordTable,
+  lineEnd,
   literal,
   lookahead,
+  markRecord,
   notNext,
   on,
   optional,
   paint,
+  patchRecord,
   popState,
   pushState,
   range,
@@ -23,6 +26,9 @@ import {
   union,
 } from "#/grammar/mod.ts";
 
+const all = byteSet({ ranges: [[0, 255]] });
+const space = " \t\f";
+const spaces = bytes(space, { min: 0 });
 const digit = range("0", "9");
 const upper = range("A", "Z");
 const start = union("_", range("a", "z"), range("A", "Z"), byteSet({ ranges: [[128, 255]] }));
@@ -114,10 +120,17 @@ const typeWord = on(
   ...ident,
   classify(keywordTable(keywords, "constant.builtin"), [paint("type")]),
 );
+const lineJoin = on(
+  "\\",
+  literal("\\"),
+  choice([literal("\r\n")], [literal("\n")]),
+  paint("plain"),
+);
 const code = (end?: string, pattern = false) => [
   ...(end ? [token(end, "punctuation.bracket", popState())] : []),
   ...(pattern ? [on("_", literal("_"), notNext(rest), paint("keyword"))] : []),
   token("#", "comment", pushState("comment")),
+  lineJoin,
   ...stringOpeners,
   number,
   on(
@@ -175,6 +188,52 @@ const code = (end?: string, pattern = false) => [
   ),
 ];
 
+const casePatternStart = choice(
+  [byte(union(start, digit, "([{\"'-\\"))],
+  [literal("."), byte(digit)],
+);
+const softHeader = (word: "match" | "case", state: string) =>
+  (["function", "variable"] as const).map((style) =>
+    on(
+      word === "match" ? "m" : "c",
+      literal(word),
+      style === "function"
+        ? lookahead(bytes(" \t"), literal("("))
+        : lookahead(
+            bytes(space),
+            word === "case" ? casePatternStart : byte(except(all, space + "=:\r\n#;")),
+          ),
+      paint(style),
+      markRecord(),
+      setState(state),
+    ),
+  );
+
+// Only these outer states can promote the word. Brackets, strings and their
+// interpolation fields return here via the ordinary lexer stack.
+const headerEnd = (kind: "match" | "case") => [
+  redispatch("#;\r\n)]}", setState("root")),
+  ...["==", "!=", "<=", ">="].map((op) => token(op, "operator")),
+  token("=", "operator", setState("root")),
+  token(":=", "operator"),
+  on(
+    ":",
+    literal(":"),
+    ...(kind === "match" ? [lookahead(spaces, choice([byte("#\r")], [lineEnd()]))] : []),
+    patchRecord("keyword"),
+    paint("punctuation.delimiter"),
+    setState("root"),
+  ),
+];
+const headerLambda = on(
+  "l",
+  literal("lambda"),
+  notNext(rest),
+  paint("keyword"),
+  pushState("lambdaParameters"),
+);
+const headerExpression = (kind: "match" | "case") => [headerLambda, ...headerEnd(kind), ...code()];
+
 export default defineGrammar<string>({
   name: "python",
   extensions: ["py", "pyi", "pyw"],
@@ -186,33 +245,9 @@ export default defineGrammar<string>({
     lineHead: {
       style: "plain",
       arms: [
-        on(" \t\f", bytes(" \t\f"), paint("plain")),
-        on(
-          "m",
-          literal("match"),
-          notNext(rest),
-          lookahead(
-            bytes(" \t"),
-            byte(except(byteSet({ ranges: [[0, 255]] }), " \t\r\n:#")),
-            bytes(except(byteSet({ ranges: [[0, 255]] }), ":\r\n#"), { min: 0 }),
-            literal(":"),
-          ),
-          paint("keyword"),
-          setState("root"),
-        ),
-        on(
-          "c",
-          literal("case"),
-          notNext(rest),
-          lookahead(
-            bytes(" \t"),
-            byte(except(byteSet({ ranges: [[0, 255]] }), " \t\r\n:#")),
-            bytes(except(byteSet({ ranges: [[0, 255]] }), ":\r\n#"), { min: 0 }),
-            literal(":"),
-          ),
-          paint("keyword"),
-          setState("casePattern"),
-        ),
+        on(space, bytes(space), paint("plain")),
+        ...softHeader("match", "matchHeader"),
+        ...softHeader("case", "casePattern"),
         on(
           "t",
           literal("type"),
@@ -226,13 +261,25 @@ export default defineGrammar<string>({
       otherwise: [setState("root")],
     },
     root: { style: "plain", arms: [token("\n", "plain", setState("lineHead")), ...code()] },
+    matchHeader: { style: "plain", arms: headerExpression("match") },
+    // A spaced call or subscript can look like a pattern. Its `_` can be
+    // styled as a wildcard even if no colon ever confirms the leading `case`.
     casePattern: {
       style: "plain",
       arms: [
-        token(":", "punctuation.delimiter", setState("root")),
-        on("i", literal("if"), notNext(rest), paint("keyword"), setState("root")),
-        token("\n", "plain", setState("lineHead")),
+        on("i", literal("if"), notNext(rest), paint("keyword"), setState("caseGuard")),
+        ...headerEnd("case"),
         ...code(undefined, true),
+      ],
+    },
+    caseGuard: { style: "plain", arms: headerExpression("case") },
+    lambdaParameters: {
+      style: "plain",
+      arms: [
+        redispatch("#;\r\n)]}", popState()),
+        on(":", literal(":"), notNext("="), paint("punctuation.delimiter"), popState()),
+        headerLambda,
+        ...code(),
       ],
     },
     decorator: {
