@@ -149,6 +149,44 @@ export const charEnd = func("charEnd", () => {
     (local.get $end)`);
 });
 
+/** Mask of the lanes whose unsigned byte belongs to the sorted set. */
+export function vectorByteSet(bytes: readonly number[], chunk: string): string {
+  if (!bytes.length) return splat(0);
+  if (bytes.length === 256) return splat(255);
+  const eq = (byte: number) => `(i8x16.eq ${chunk} ${splat(byte)})`;
+  if (bytes.length <= 3) return v128Or(bytes.map(eq));
+  if (bytes.length >= 253) {
+    const omitted = Array.from({ length: 256 }, (_, i) => i).filter((b) => !bytes.includes(b));
+    return `(v128.not ${v128Or(omitted.map(eq))})`;
+  }
+  const first = bytes[0]!;
+  if (bytes.at(-1)! - first + 1 === bytes.length) {
+    return `(i8x16.le_u (i8x16.sub ${chunk} ${splat(first)}) ${splat(bytes.length - 1)})`;
+  }
+
+  // Index a 16×16 membership matrix by the high and low nibbles. Equal rows
+  // share a bit, so most sets need only one pair of shuffle tables.
+  const rows = Array<number>(16).fill(0);
+  for (const byte of bytes) rows[byte >>> 4]! |= 1 << (byte & 15);
+  const patterns = [...new Set(rows)].filter((row) => row !== 0);
+  const lo = `(v128.and ${chunk} ${splat(15)})`;
+  const hi = `(v128.and (i16x8.shr_u ${chunk} (i32.const 4)) ${splat(15)})`;
+  const parts: string[] = [];
+  for (let i = 0; i < patterns.length; i += 8) {
+    const group = patterns.slice(i, i + 8);
+    const low = Array.from({ length: 16 }, (_, bit) =>
+      group.reduce((mask, row, j) => (row & (1 << bit) ? mask | (1 << j) : mask), 0),
+    );
+    const high = rows.map((row) => {
+      const j = group.indexOf(row);
+      return j < 0 ? 0 : 1 << j;
+    });
+    parts.push(`(v128.and (i8x16.swizzle (v128.const i8x16 ${low.join(" ")}) ${lo})
+      (i8x16.swizzle (v128.const i8x16 ${high.join(" ")}) ${hi}))`);
+  }
+  return `(i8x16.ne ${v128Or(parts)} ${splat(0)})`;
+}
+
 /** Scan [pos, end) for sorted, distinct ASCII stops and, optionally, any high byte. */
 export function stopScan(name: string, bytes: readonly number[], high: boolean): Def {
   if (
@@ -161,34 +199,7 @@ export function stopScan(name: string, bytes: readonly number[], high: boolean):
     throw new Error(
       "Scan stops must be sorted, distinct ASCII bytes; an empty set requires high-byte stops",
     );
-  let asciiVector = "";
-  if (bytes.length > 0 && bytes.length <= 8) {
-    const comparisons = bytes.map((byte) => `(i8x16.eq (local.get $chunk) ${splat(byte)})`);
-    asciiVector = v128Or(comparisons);
-  } else if (bytes.length > 8) {
-    const lowNibbles = Array<number>(16).fill(0);
-    const highNibbles = Array<number>(16).fill(0);
-    for (const byte of bytes) {
-      const low = byte & 15;
-      const high = byte >> 4;
-      lowNibbles[low] = lowNibbles[low]! | (1 << high);
-      highNibbles[high] = 1 << high;
-    }
-    const lowTable = lowNibbles.join(" ");
-    const highTable = highNibbles.join(" ");
-    asciiVector = `(i8x16.ne
-      (v128.and
-        (i8x16.swizzle
-          (v128.const i8x16 ${lowTable})
-          (v128.and (local.get $chunk) ${splat(15)}))
-        (i8x16.swizzle
-          (v128.const i8x16 ${highTable})
-          (v128.and
-            (i16x8.shr_u (local.get $chunk) (i32.const 4))
-            ${splat(15)})))
-      ${splat(0)})`;
-  }
-
+  const asciiVector = bytes.length ? vectorByteSet(bytes, "(local.get $chunk)") : "";
   const scalarTests = rangesOf(bytes).map(([first, last]) =>
     first === last
       ? `(i32.eq (local.get $byte) (i32.const ${first}))`

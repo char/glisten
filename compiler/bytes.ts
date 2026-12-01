@@ -1,18 +1,10 @@
 import { bytesOf, type ByteSet, type Matcher, type SeparatedRun } from "#/grammar/mod.ts";
 import { columnValueMask } from "./slots.ts";
-import { splat, v128Or, byteInRange, i32Or, utf8 } from "./runtime.ts";
+import { vectorByteSet, byteInRange, i32Or, utf8 } from "./runtime.ts";
 import type { LowerContext } from "./matchers.ts";
 import { visitMatchers } from "#/grammar/analysis.ts";
 
 const vectorBytes = 16;
-const byteMax = 0xff;
-const nibbleBits = 4;
-const nibbleValues = 1 << nibbleBits;
-const nibbleMask = nibbleValues - 1;
-const bitsPerByte = 8;
-const byteBitMask = bitsPerByte - 1;
-const highNibbleHalfShift = 7;
-const highNibbleHalfBits = 3;
 const vectorLaneMask = (1 << vectorBytes) - 1;
 /** Space through tilde: the bytes that always advance the column by exactly one. */
 const printableAscii = { first: 0x20, count: 0x7f - 0x20 };
@@ -136,52 +128,21 @@ export function lowerRun(
       ${minimum}`;
   }
   // An empty byte set cannot benefit from a vector scan.
-  if ((max === undefined || max >= vectorBytes) && bytes.some((b) => b <= byteMax)) {
+  if ((max === undefined || max >= vectorBytes) && bytes.length > 0) {
     const vectorKey = `simd:${key}`;
     let fn = runFunctions.get(vectorKey);
     if (!fn) {
       const name = `$run${runFunctions.size}`;
-      const eligibleBytes = bytes.filter((b) => b <= byteMax);
-      const vector =
-        eligibleBytes.length <= 8
-          ? v128Or(eligibleBytes.map((b) => `(i8x16.eq (local.get $chunk) ${splat(b)})`))
-          : (() => {
-              const low = [Array(nibbleValues).fill(0), Array(nibbleValues).fill(0)];
-              for (const byte of eligibleBytes) {
-                const half = byte >> highNibbleHalfShift;
-                const lowNibble = byte & nibbleMask;
-                const highBit = (byte >> nibbleBits) & byteBitMask;
-                low[half]![lowNibble] |= 1 << highBit;
-              }
-              const high = [Array(nibbleValues).fill(0), Array(nibbleValues).fill(0)];
-              for (let nibble = 0; nibble < nibbleValues; nibble++) {
-                high[nibble >> highNibbleHalfBits]![nibble] = 1 << (nibble & byteBitMask);
-              }
-              const part = (i: number) => {
-                const lowTable = low[i]!.join(" ");
-                const highTable = high[i]!.join(" ");
-                return `(v128.and
-                  (i8x16.swizzle (v128.const i8x16 ${lowTable}) (local.get $lo))
-                  (i8x16.swizzle (v128.const i8x16 ${highTable}) (local.get $hi)))`;
-              };
-              const lowHalf = part(0);
-              const highHalf = part(1);
-              return `(i8x16.ne (v128.or ${lowHalf} ${highHalf}) ${splat(0)})`;
-            })();
+      const vector = vectorByteSet(bytes, "(local.get $chunk)");
       const isMember = member("(local.get $matchByte)", m.set);
       fn = {
         name,
         code: `(func ${name} (param $input i32) (param $matchCursor i32) (param $limit i32) (result i32)
-          (local $matchByte i32) (local $mask i32) (local $chunk v128) (local $lo v128) (local $hi v128)
+          (local $matchByte i32) (local $mask i32) (local $chunk v128)
           (block $done
             (block $tail (loop $vectors
               (br_if $tail (i32.lt_u (i32.sub (local.get $limit) (local.get $matchCursor)) (i32.const ${vectorBytes})))
               (local.set $chunk (v128.load (i32.add (local.get $input) (local.get $matchCursor))))
-              (local.set $lo (v128.and (local.get $chunk) ${splat(nibbleMask)}))
-              (local.set $hi
-                (v128.and
-                  (i16x8.shr_u (local.get $chunk) (i32.const ${nibbleBits}))
-                  ${splat(nibbleMask)}))
               (local.set $mask (i32.xor (i8x16.bitmask ${vector}) (i32.const ${vectorLaneMask})))
               (if (local.get $mask)
                 (then
