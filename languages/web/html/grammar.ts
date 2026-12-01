@@ -27,6 +27,7 @@ import {
   type Effect,
   type Matcher,
 } from "#/grammar/mod.ts";
+import { namedReferences } from "./named-references.ts";
 
 const space = " \t\n\r\f";
 const alpha = union(range("a", "z"), range("A", "Z"));
@@ -38,24 +39,68 @@ const attrByte = except(all, space + "/>='\"");
 const boundary = space + "/>";
 const insensitive = (word: string): Matcher[] =>
   [...word].map((c) => (/[a-z]/.test(c) ? byte(c + c.toUpperCase()) : literal(c)));
-const reference = (attribute = false, prefix: Effect[] = []) =>
-  on(
-    "&",
-    literal("&"),
-    choice(
-      [literal("#"), byte("xX"), bytes(hex), optional(literal(";"))],
-      [literal("#"), bytes(digit), optional(literal(";"))],
-      [
-        byte(alpha),
-        bytes(union(alpha, digit), { min: 0 }),
-        ...(attribute
-          ? [choice([literal(";")], [notNext(union(alpha, digit, "="))])]
-          : [optional(literal(";"))]),
-      ],
+
+const alnum = union(alpha, digit);
+const terminatedNames = namedReferences
+  .filter((name) => name.endsWith(";"))
+  .map((name) => `&${name.slice(0, -1)}`);
+const nameRun = bytes(alnum, {
+  min: 2,
+  max: Math.max(...terminatedNames.map((name) => name.length - 1)),
+});
+const legacyNames = namedReferences.filter((name) => !name.endsWith(";"));
+
+// Only text can fall back to a legacy prefix of a longer run. Check longer
+// names first, so &notin; wins over &not.
+const textPrefixNames = namedReferences.filter((name) =>
+  legacyNames.some((legacy) => name.startsWith(legacy)),
+);
+const legacyPrefix = choice(
+  ...Array.from(
+    Map.groupBy(textPrefixNames, (name) => name[0]!),
+    ([first, names]) => [
+      literal(first),
+      choice(...names.sort((a, b) => b.length - a.length).map((name) => [literal(name.slice(1))])),
+    ],
+  ),
+);
+const textLegacyReference = on("&", literal("&"), legacyPrefix, paint("string.escape"));
+const referenceEnd = { normal: "reference-end", injected: "reference-end-injected" } as const;
+
+function references(context: "text" | "attribute" | "injected"): Arm[] {
+  const injected = context === "injected";
+  const escape = [...(injected ? [hostPrefix()] : []), paint("string.escape")];
+  const finish = pushState(injected ? referenceEnd.injected : referenceEnd.normal);
+
+  return [
+    on(
+      "&",
+      literal("&#"),
+      choice([byte("xX"), bytes(hex)], [bytes(digit)]),
+      optional(literal(";")),
+      ...escape,
     ),
-    ...prefix,
-    paint("string.escape"),
-  );
+    ...(context === "text" ? [textLegacyReference] : []),
+    // Leave ';' out of the key so the hash can use the last byte of the name.
+    on(
+      "&",
+      literal("&"),
+      nameRun,
+      lookahead(literal(";")),
+      classify(
+        terminatedNames.map((text) => ({ text, then: [...escape, finish] })),
+        // Leave misses in the surrounding style or the active injection.
+        [paint(context === "text" ? "plain" : "string")],
+      ),
+    ),
+    // The table arm already handles all candidates ending in ';'.
+    ...(context === "text"
+      ? []
+      : [on("&", literal("&"), legacyPrefix, notNext(union(alnum, "=")), ...escape)]),
+  ];
+}
+
+const textReferences = references("text");
 const rawNames = [
   "script",
   "style",
@@ -187,8 +232,16 @@ const states: Record<
         paint("punctuation.bracket"),
         setState("name-normal"),
       ),
-      reference(),
+      ...textReferences,
     ],
+  },
+  [referenceEnd.normal]: {
+    style: "plain",
+    arms: [token(";", "string.escape", popState())],
+  },
+  [referenceEnd.injected]: {
+    style: "string",
+    arms: [on(";", literal(";"), hostPrefix(), paint("string.escape"), popState())],
   },
   comment: {
     style: "comment",
@@ -317,6 +370,7 @@ states.attribute = {
 };
 for (const embed of ["", "css", "javascript"]) {
   const label = embed || "normal";
+  const attributeReferences = references(embed ? "injected" : "attribute");
   states[`after-${label}`] = {
     style: "plain",
     arms: [
@@ -372,7 +426,7 @@ for (const embed of ["", "css", "javascript"]) {
                 popState(),
               ),
             ]),
-        reference(true, embed ? [hostPrefix()] : []),
+        ...attributeReferences,
       ],
     };
   }
@@ -403,7 +457,7 @@ for (const [state, name, injection] of [
     arms: [
       close,
       ...(name === "script" ? [token("<!--", "plain", setState(`${raw}-escaped`))] : []),
-      ...(name === "title" || name === "textarea" ? [reference()] : []),
+      ...(name === "title" || name === "textarea" ? textReferences : []),
     ],
   };
   if (name === "script") {
