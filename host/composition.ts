@@ -321,6 +321,7 @@ function composeInjections(
       }
     }
 
+    const wholeDocument = documents.length === 1 && projections[0]!.length === 1;
     const mapped: number[] = [];
     for (let i = 0; i < records.length; i += 2) {
       let value = records[i]!;
@@ -363,7 +364,17 @@ function composeInjections(
             lastInjection = id;
           } else {
             const address = call.offset + i * 4;
-            // At the piece end, leave the next record to the outer loop: it may belong to another document.
+            if (wholeDocument) {
+              // With one document and one piece, a run cannot cross a boundary.
+              while (
+                i + 8 < records.length &&
+                (records[i + 3]! | records[i + 5]! | records[i + 7]! | records[i + 9]!) >>> 29 === 0
+              ) {
+                i += 8;
+              }
+              value = records[i]!;
+            }
+            // At the piece end, the next record may belong to another document.
             while (
               value < piece.end &&
               i + 2 < records.length &&
@@ -545,7 +556,7 @@ function composeInjections(
             output[used - 2] = memory[start]!;
             start += 2;
           }
-          output.set(memory.subarray(start, end), used);
+          memory.copyWithin(offset / 4 + used, start, end);
           used += end - start;
           continue;
         }
