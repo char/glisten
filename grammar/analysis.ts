@@ -118,6 +118,8 @@ export function usesQueue(grammar: Grammar): boolean {
   return used;
 }
 
+export type ColumnTracking = "none" | "onDemand" | "perToken";
+
 export function analyzeGrammar(grammar: Grammar) {
   const styles = new Set<Style>(["plain"]);
   const embeds = new Set<string>();
@@ -128,7 +130,7 @@ export function analyzeGrammar(grammar: Grammar) {
   const frameCounters = new Set<string>();
   const ranges = new Map<string, number>();
   let injections = false;
-  let tracksColumn = false;
+  let hasColumnLimits = false;
   const useRun = (slot: RunSlot) => {
     if (!runs.has(slot.name)) runs.set(slot.name, runs.size);
     if (slot.scope === "frame") frameRuns.add(slot.name);
@@ -148,7 +150,7 @@ export function analyzeGrammar(grammar: Grammar) {
         matcher.kind === "columnAtLeast" ||
         (matcher.kind === "run" && matcher.untilColumn !== undefined)
       )
-        tracksColumn = true;
+        hasColumnLimits = true;
       if (matcher.kind === "counterZero" || matcher.kind === "counterPositive")
         useCounter(matcher.slot);
       if (matcher.kind === "sameRun") useRun(matcher.slot);
@@ -185,11 +187,17 @@ export function analyzeGrammar(grammar: Grammar) {
     styles.add(grammar.queueSweep.footerStyle);
     styles.add(grammar.queueSweep.tabStyle);
   }
+  // Fixed-column formats consult the column on the token path. Indentation slots rarely do.
+  const columnTracking: ColumnTracking = hasColumnLimits
+    ? "perToken"
+    : columns.size
+      ? "onDemand"
+      : "none";
   return {
     styles: [...styles],
     embeds: [...embeds],
     columns: [...columns],
-    tracksColumn: tracksColumn || columns.size > 0,
+    columnTracking,
     runs,
     frameRuns,
     counters,

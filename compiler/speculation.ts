@@ -1,5 +1,6 @@
 import { record, memory } from "#/abi/mod.ts";
 import { maxDepth } from "#/grammar/mod.ts";
+import { resumeColumn } from "./slots.ts";
 
 const bitmapByteShift = 3;
 const bitmapByteBits = 1 << bitmapByteShift;
@@ -227,7 +228,9 @@ export function speculationCode(options: {
     ? `(call $specSaveOutput ${outputAddress} (local.get $pendingAddress) (local.get $hostCurrent) (local.get $hostLast))`
     : "";
   const restoreOutput = options.injections ? `(call $specRestoreOutput ${outputAddress})` : "";
-  const save = `(local.set $specAddress ${next})
+  // Anchor at the saved position so a rewind never rescans the prefix before the opener.
+  const save = `${options.columns ? resumeColumn : ""}
+    (local.set $specAddress ${next})
     ${saveFields}
     (i32.store ${injectionField} (local.get $specAddress) (global.get $injections))
     ${saveGroups}
@@ -276,6 +279,7 @@ export function speculationCode(options: {
       ${disableEnd})
     ${restoreOutput}
     ${restoreFields}
+    ${options.columns ? "(local.set $columnAt (local.get $pos))" : ""}
     (global.set $injections (i32.load ${injectionField} (local.get $specAddress)))
     ${restoreGroups}
     (local.set $specOpen (i32.sub (local.get $specOpen) (i32.const 1)))`;

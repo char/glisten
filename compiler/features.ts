@@ -1,7 +1,13 @@
 import { ABI, type Manifest } from "#/abi/mod.ts";
 import { styleEntry, type Style } from "#/grammar/styles.ts";
 import { type Grammar, maxDepth } from "#/grammar/mod.ts";
-import { analyzeGrammar, usesCapture, usesQueue, visitGrammar } from "#/grammar/analysis.ts";
+import {
+  type ColumnTracking,
+  analyzeGrammar,
+  usesCapture,
+  usesQueue,
+  visitGrammar,
+} from "#/grammar/analysis.ts";
 import { captureAreaBytes, queueAreas } from "./shell.ts";
 import {
   frameAddressAt,
@@ -71,7 +77,7 @@ export function analyzeCompilerGrammar(
     frameCounters,
     ranges: rangeSlots,
     columns,
-    tracksColumn,
+    columnTracking,
     embeds,
     injections: hasInjections,
     styles,
@@ -104,7 +110,7 @@ export function analyzeCompilerGrammar(
     frameCounters,
     rangeSlots,
     columns,
-    tracksColumn,
+    columnTracking,
     embeds,
     hasInjections,
     styles,
@@ -125,7 +131,7 @@ export function layoutCompilerArea(grammar: Grammar, features: CompilerFeatures)
     hasQueue,
     hasSpeculation,
     rangeSlots,
-    tracksColumn,
+    columnTracking,
     hasInjections,
     hasTransitions,
     hasContainers,
@@ -163,7 +169,7 @@ export function layoutCompilerArea(grammar: Grammar, features: CompilerFeatures)
     counters: counterSlots.size,
     ranges: rangeSlots.size,
     columns: columns.length,
-    tracksColumn,
+    tracksColumn: columnTracking !== "none",
     injections: hasInjections,
     transitions: hasTransitions,
     containers: hasContainers,
@@ -227,7 +233,7 @@ export type CompilerFeatures = {
   frameCounters: Set<string>;
   rangeSlots: Map<string, number>;
   columns: string[];
-  tracksColumn: boolean;
+  columnTracking: ColumnTracking;
   embeds: string[];
   hasInjections: boolean;
   styles: Style[];

@@ -14,6 +14,16 @@ function physicalColumn(state: string): string {
   return `(i64.and ${state} (i64.const ${columnValueMask}))`;
 }
 
+// $column is the packed state at $columnAt. Cache only through $pos: a failed match may rewind matchCursor.
+export const resumeColumn = `(local.set $column (call $advanceColumn
+    (local.get $input) (local.get $columnAt) (local.get $pos) (local.get $column)))
+  (local.set $columnAt (local.get $pos))`;
+
+const readMatchColumn = `${resumeColumn}
+  (local.set $matchColumn ${physicalColumn(
+    "(call $advanceColumn (local.get $input) (local.get $pos) (local.get $matchCursor) (local.get $column))",
+  )})`;
+
 export function lowerColumnMatcher(
   matcher: Extract<Matcher, { kind: "toColumn" }>,
   fail: string,
@@ -36,24 +46,18 @@ export function lowerColumnMatcher(
 
 export function lowerCaptureColumn(slot: number): string {
   const columnSlot = `$columnSlot${slot}`;
-  const advanced =
-    "(call $advanceColumn (local.get $input) (local.get $pos) (local.get $matchCursor) (local.get $column))";
-  const column = physicalColumn(advanced);
-  return `(local.set ${columnSlot} ${column})`;
+  return `${readMatchColumn} (local.set ${columnSlot} (local.get $matchColumn))`;
 }
 
 /** Match spaces and tabs through the saved physical column, including tab overshoot. */
 function matchColumnCode(target: string, fail: string, done: string, tabStop: number): string {
   const more = `${done}_more`;
   const tabMask = -tabStop;
-  const advanced =
-    "(call $advanceColumn (local.get $input) (local.get $pos) (local.get $matchCursor) (local.get $column))";
-  const column = physicalColumn(advanced);
   const space = 0x20;
   const tab = 0x09;
   return `(local.set $matchTarget ${target})
     (br_if ${fail} (i64.eq (local.get $matchTarget) (i64.const -1)))
-    (local.set $matchColumn ${column})
+    ${readMatchColumn}
     (block ${done} (loop ${more}
       (br_if ${done} (i64.ge_u (local.get $matchColumn) (local.get $matchTarget)))
       (br_if ${fail} (i32.ge_u (local.get $matchCursor) (local.get $limit)))
@@ -73,7 +77,7 @@ function matchColumnCode(target: string, fail: string, done: string, tabStop: nu
 }
 
 /** The low 62 bits hold the column; the high two hold UTF-8 continuations. */
-export const columnFunction = (tabStop: number) => {
+export const columnFunction = (tabStop: number, savedColumns: boolean) => {
   const tabMask = -tabStop;
   const tab = 0x09;
   const newline = 0x0a;
@@ -83,9 +87,16 @@ export const columnFunction = (tabStop: number) => {
   const threeByteLead = byteInRange(byte, ...utf8.lead.three);
   const fourByteLead = byteInRange(byte, ...utf8.lead.four);
   const initialColumn = physicalColumn("(local.get $columnState)");
+  // A resumed scan often starts at the requested position or ends just after a newline.
+  const resume = savedColumns
+    ? `(if (i32.eq (local.get $cursor) (local.get $end)) (then (return (local.get $columnState))))
+      (if (i32.eq (i32.load8_u (i32.add (local.get $input) (i32.sub (local.get $end) (i32.const 1)))) (i32.const ${newline}))
+        (then (return (i64.const 0))))`
+    : "";
   return `(func $advanceColumn (param $input i32) (param $cursor i32) (param $end i32)
     (param $columnState i64) (result i64)
     (local $column i64) (local $continuations i64) (local $byte i32) (local $chunk v128)
+    ${resume}
     (local.set $column ${initialColumn})
     (local.set $continuations (i64.shr_u (local.get $columnState) (i64.const ${columnBits})))
     (block $vectorDone (loop $vector

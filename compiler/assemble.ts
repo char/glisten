@@ -298,7 +298,7 @@ function emitModuleDefinitions(context: {
     states,
     sharedStates,
     hasQueue,
-    tracksColumn,
+    columnTracking,
   } = features;
   const { framesOffset, frameBytes, hasCapture, captureOffset, ownerOffset, bodyOffset } = area;
   // With scratch, the limit is declared beside the scratch globals that move it.
@@ -343,7 +343,7 @@ function emitModuleDefinitions(context: {
   ${hasCapture ? captureWat(captureOffset) : ""}
   ${hasGroupMatcher ? groupWat : ""}
   ${hasQueue ? queueWat(captureOffset, ownerOffset, bodyOffset) : ""}
-  ${tracksColumn ? columnFunction(grammar.tabStop ?? 4) : ""}
+  ${columnTracking !== "none" ? columnFunction(grammar.tabStop ?? 4, features.columns.length > 0) : ""}
   ${scanDefs.join("\n")}
   ${[...words.functions.values()].map(({ data }) => data ?? "").join("\n")}
   ${wordActions.data}

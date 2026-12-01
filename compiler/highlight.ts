@@ -46,7 +46,7 @@ export function emitHighlight(context: {
     body,
   } = context;
   const {
-    tracksColumn,
+    columnTracking,
     columns,
     runSlots,
     counterSlots,
@@ -79,15 +79,17 @@ export function emitHighlight(context: {
     frameBytes,
     framesOffset,
   } = area;
-  const columnLocals = tracksColumn
-    ? [
-        "(local $column i64) (local $matchColumn i64) (local $matchTarget i64)",
-        ...columns.map((_, i) => {
-          const name = `$columnSlot${i}`;
-          return `(local ${name} i64)`;
-        }),
-      ].join("\n")
-    : "";
+  const columnLocals =
+    columnTracking !== "none"
+      ? [
+          "(local $column i64) (local $matchColumn i64) (local $matchTarget i64)",
+          ...(columns.length ? ["(local $columnAt i32)"] : []),
+          ...columns.map((_, i) => {
+            const name = `$columnSlot${i}`;
+            return `(local ${name} i64)`;
+          }),
+        ].join("\n")
+      : "";
   const runLocals = runSlots.size
     ? [
         "(local $runAt i32)",
@@ -205,15 +207,16 @@ export function emitHighlight(context: {
       return `(local.set ${start} (i32.const 0)) (local.set ${end} (i32.const 0))`;
     })
     .join("\n");
-  const resetColumns = tracksColumn
-    ? [
-        "(local.set $column (i64.const 0))",
-        ...columns.map((_, i) => {
-          const name = `$columnSlot${i}`;
-          return `(local.set ${name} (i64.const -1))`;
-        }),
-      ].join("\n")
-    : "";
+  const resetColumns =
+    columnTracking !== "none"
+      ? [
+          "(local.set $column (i64.const 0))",
+          ...columns.map((_, i) => {
+            const name = `$columnSlot${i}`;
+            return `(local.set ${name} (i64.const -1))`;
+          }),
+        ].join("\n")
+      : "";
   const initialContainer = hasContainers && states[initial]!.prefix ? 1 : 0;
   const resetContainers = hasContainers
     ? `(local.set $containerLine (i32.const 0))
@@ -272,6 +275,7 @@ export function emitHighlight(context: {
   const documentInput = ` (local.set $docStart (i32.load (local.get $documents)))
     (local.set $limit (i32.load offset=4 (local.get $documents)))
     (local.set $pos (local.get $docStart))
+    ${columns.length ? "(local.set $columnAt (local.get $docStart))" : ""}
     ${resetPrefixes}
     (local.set $pending (i32.const -1))
     ${resetInjectionOutput}
@@ -308,8 +312,9 @@ export function emitHighlight(context: {
                 (local.get $candidate)
                 ${mappedPatchStyle})))))`
     : "";
-  const advanceColumn = tracksColumn
-    ? `(local.set $column
+  const advanceColumn =
+    columnTracking === "perToken"
+      ? `(local.set $column
       (if (result i64)
         (i32.and
           (i32.eq (local.get $next) (i32.add (local.get $pos) (i32.const 1)))
@@ -320,8 +325,9 @@ export function emitHighlight(context: {
             (local.get $input)
             (local.get $pos)
             (local.get $next)
-            (local.get $column)))))`
-    : "";
+            (local.get $column)))))
+      ${columns.length ? "(local.set $columnAt (local.get $next))" : ""}`
+      : "";
   const advanceQueueLine = grammar.queueSweep
     ? `(local.set $matchByte
         (i32.load8_u (i32.add (local.get $input) (i32.sub (local.get $next) (i32.const 1)))))
