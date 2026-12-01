@@ -323,7 +323,7 @@ function composeInjections(
 
     const mapped: number[] = [];
     for (let i = 0; i < records.length; i += 2) {
-      const value = records[i]!;
+      let value = records[i]!;
       const word = records[i + 1]!;
       const kind = word >>> 29;
       const id = word & 0x1fff_ffff;
@@ -363,6 +363,17 @@ function composeInjections(
             lastInjection = id;
           } else {
             const address = call.offset + i * 4;
+            // At the piece end, leave the next record to the outer loop: it may belong to another document.
+            while (
+              value < piece.end &&
+              i + 2 < records.length &&
+              records[i + 3]! >>> 29 === 0 &&
+              records[i + 2]! <= piece.end
+            ) {
+              i += 2;
+              value = records[i]!;
+            }
+            const limit = call.offset + (i + 2) * 4;
             const delta = piece.source - piece.start;
             const n = target.length;
             if (
@@ -372,8 +383,8 @@ function composeInjections(
               target[n - 2] === delta &&
               target[n - 1] === piece.end
             )
-              target[n - 3] = address + 8;
-            else target.push(address, address + 8, delta, piece.end);
+              target[n - 3] = limit;
+            else target.push(address, limit, delta, piece.end);
           }
         }
         position = value;
