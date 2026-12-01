@@ -251,11 +251,7 @@ function commandStates({ scope }: { scope: "root" | "sub" | "case" }) {
   const classified = classify(
     [
       ...keywordTable(keywords, "keyword", (text) =>
-        text === "for" || text === "select"
-          ? [pushState("forHeader")]
-          : text === "case"
-            ? [pushState("caseHeader")]
-            : [],
+        text === "for" || text === "select" || text === "case" ? [pushState(`${text}Header`)] : [],
       ),
       ...keywordTable(builtins, "constant.builtin", () => [setState(args)]),
     ],
@@ -295,6 +291,11 @@ function commandStates({ scope }: { scope: "root" | "sub" | "case" }) {
 const root = commandStates({ scope: "root" });
 const nested = commandStates({ scope: "sub" });
 const caseBody = commandStates({ scope: "case" });
+const loopVariableArms = [
+  comment,
+  token(oneOf(";\n"), "operator", popState()),
+  on(nameStart, byte(nameStart), bytes(nameRest, { min: 0 }), variable, setState("forBefore")),
+];
 const arithmeticArms = [
   token("$((", "punctuation.special", pushState("arithmetic")),
   token("$(", "punctuation.special", shell.queueEnter(), pushState("subCommand")),
@@ -392,17 +393,12 @@ export default defineGrammar({
     forHeader: {
       style: "plain",
       arms: [
-        comment,
-        token(oneOf(";\n"), "operator", popState()),
-        on(
-          nameStart,
-          byte(nameStart),
-          bytes(nameRest, { min: 0 }),
-          variable,
-          setState("forBefore"),
-        ),
+        token("((", "punctuation.special", setState("arithmeticFor")),
+        token("\\\n", "string.escape"),
+        ...loopVariableArms,
       ],
     },
+    selectHeader: { style: "plain", arms: loopVariableArms },
     forBefore: {
       style: "plain",
       arms: [
@@ -513,6 +509,10 @@ export default defineGrammar({
     redirectWord: { style: "plain", arms: [redispatch(boundary, popState()), ...parts()] },
     arithmetic: { style: "plain", arms: arithmeticArms },
     arithmeticCommand: { style: "plain", arms: [...quoted(), ...arithmeticArms] },
+    arithmeticFor: {
+      style: "plain",
+      arms: [token(";", "operator"), ...quoted(), ...arithmeticArms],
+    },
     arithmeticGroup: {
       style: "plain",
       arms: [
