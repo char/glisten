@@ -126,7 +126,13 @@ export function assembleCompiled(
     pendingStyle: handles.pending,
     pendingEnd: handles.pendingEnd,
   };
-  const injectedSpan = { ...simpleSpan, pendingAddress: handles.pendingAddress };
+  // Scratch accounting and record patches can observe the unflushed output cursor.
+  const injectedSpan = {
+    out: handles.out,
+    pendingStyle: handles.pending,
+    pendingAddress: handles.pendingAddress,
+    ...(scratch || features.recordPatching ? { pendingEnd: handles.pendingEnd } : {}),
+  };
   const injectionState = {
     span: injectedSpan,
     host: handles.host,

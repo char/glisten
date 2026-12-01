@@ -1,6 +1,6 @@
 import { record } from "#/abi/mod.ts";
 import { wat as fragment, type Def, type Fragment, type Local } from "#/testing/wat/mod.ts";
-import { emitGroup, flushSpan, type recordWriters } from "./runtime.ts";
+import { type InjectedSpan, emitGroup, flushSpan, type recordWriters } from "./runtime.ts";
 import type { Grammar } from "#/grammar/mod.ts";
 import { columnValueMask } from "./slots.ts";
 import { queueSweepCode } from "./shell.ts";
@@ -19,7 +19,7 @@ export function emitHighlight(context: {
   groups: Def;
   renderInline: (body: Fragment) => string;
   simpleSpan: { out: Local; pendingStyle: Local; pendingEnd: Local };
-  injectedSpan: { out: Local; pendingStyle: Local; pendingEnd: Local; pendingAddress: Local };
+  injectedSpan: InjectedSpan;
   end: Local;
   emitOpen: string;
   outputPaint: string;

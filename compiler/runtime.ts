@@ -46,7 +46,7 @@ export function recordWriters(options: {
   limit: Def;
   grow: Def;
   init: Fragment;
-  writeFinalSpan: (span: PendingSpan) => Fragment;
+  writeFinalSpan: (span: BufferedSpan) => Fragment;
 } {
   const { base, fail: failDef, reserveOutput, lazyReserve } = options;
   const limit = global("outLimit", () => wat`(mut i32) (i32.const 0)`);
@@ -253,16 +253,15 @@ export function stopScan(name: string, bytes: readonly number[], high: boolean):
 
 // Inline templates. The caller owns and initializes all locals and globals.
 
-export type PendingSpan = {
-  out: Local;
-  pendingStyle: Local;
-  pendingEnd: Local;
-} & ({ pendingAddress: Local } | { pendingAddress?: never });
+type OutputSpan = { out: Local; pendingStyle: Local };
+type BufferedSpan = OutputSpan & { pendingEnd: Local; pendingAddress?: Local };
+type StoredSpan = OutputSpan & { pendingAddress: Local; pendingEnd?: never };
+type PendingSpan = BufferedSpan | StoredSpan;
 
-type InjectedSpan = PendingSpan & { pendingAddress: Local };
+export type InjectedSpan = PendingSpan & { pendingAddress: Local };
 
 /** Write the pending span; the caller guarantees that it is present and unflushed. */
-export function emitPending(span: PendingSpan, emit: Def): Fragment {
+function emitPending(span: BufferedSpan, emit: Def): Fragment {
   const { out, pendingEnd, pendingStyle } = span;
   return wat`(local.set ${out}
     (call ${emit} (local.get ${out}) (local.get ${pendingEnd}) (local.get ${pendingStyle})))`;
@@ -270,6 +269,7 @@ export function emitPending(span: PendingSpan, emit: Def): Fragment {
 
 /** Flush an unflushed pending span without clearing the pending state. */
 export function flushSpan(span: PendingSpan, emit: Def): Fragment {
+  if (!span.pendingEnd) return wat``;
   const { pendingAddress, pendingStyle } = span;
   const pending = pendingAddress
     ? wat`(i32.and
@@ -280,9 +280,18 @@ export function flushSpan(span: PendingSpan, emit: Def): Fragment {
   return wat`(if ${pending} (then ${write}))`;
 }
 
-/** Coalesce a span with the current pending span, flushing when its style changes. */
+/** Extend the current span, or start a new one when the style changes. */
 export function coalesce(span: PendingSpan, end: Local, style: Local, emit: Def): Fragment {
-  const { pendingAddress, pendingStyle, pendingEnd } = span;
+  const { out, pendingAddress, pendingStyle, pendingEnd } = span;
+  if (!pendingEnd) {
+    return wat`(if (i32.ne (local.get ${pendingStyle}) (local.get ${style}))
+      (then
+        (local.set ${pendingStyle} (local.get ${style}))
+        (local.set ${pendingAddress} (local.get ${out}))
+        (local.set ${out}
+          (call ${emit} (local.get ${out}) (local.get ${end}) (local.get ${style}))))
+      (else (i32.store (local.get ${pendingAddress}) (local.get ${end}))))`;
+  }
   const clearAddress = pendingAddress ? wat`(local.set ${pendingAddress} (i32.const -1))` : wat``;
   const updateAddress = pendingAddress
     ? wat`(if (i32.ne (local.get ${pendingAddress}) (i32.const -1))
@@ -328,16 +337,18 @@ export function openInjection(
   } = state;
   const { out, pendingStyle, pendingAddress } = span;
   const { emit, emitRaw, fail: failDef, injections } = defs;
-  const writePending = emitPending(span, emit);
-  return wat`(if (local.get ${host}) (then (call ${failDef})))
-    (if (i32.ge_u (global.get ${injections}) (i32.const ${injectionLimit})) (then (call ${failDef})))
-    (if
+  const flush = span.pendingEnd
+    ? wat`(if
       (i32.and
         (i32.ge_s (local.get ${pendingStyle}) (i32.const 0))
         (i32.eq (local.get ${pendingAddress}) (i32.const -1)))
       (then
         (local.set ${pendingAddress} (local.get ${out}))
-        ${writePending}))
+        ${emitPending(span, emit)}))`
+    : wat``;
+  return wat`(if (local.get ${host}) (then (call ${failDef})))
+    (if (i32.ge_u (global.get ${injections}) (i32.const ${injectionLimit})) (then (call ${failDef})))
+    ${flush}
     (local.set ${hostId} (global.get ${injections}))
     (global.set ${injections} (i32.add (global.get ${injections}) (i32.const 1)))
     (if (i32.eq (local.get ${openAction}) (i32.const ${injectionAction.named}))
