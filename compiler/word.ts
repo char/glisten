@@ -117,7 +117,6 @@ const fnvPrime = 0x01000193;
 const bucketCount = 256;
 const bucketMask = bucketCount - 1;
 const bucketPointerBytes = 2;
-const tableHeaderBytes = bucketCount * bucketPointerBytes;
 const entryLengthOffset = 2;
 const entryResultOffset = 4;
 const entryTextOffset = 8;
@@ -149,7 +148,7 @@ const foldByte = (byte: number, caseless: boolean) =>
  * A word table's bucket: the hash of a word's length and its first and last bytes (folded when
  * caseless), so the lookup hashes three values instead of the whole word.
  */
-function outerBucket(bytes: readonly number[], caseless: boolean): number {
+function outerBucket(bytes: Uint8Array, caseless: boolean): number {
   const keys = [bytes.length, foldByte(bytes[0]!, caseless), foldByte(bytes.at(-1)!, caseless)];
   return keys.reduce((hash, key) => Math.imul(hash ^ key, fnvPrime) >>> 0, fnvOffset) & bucketMask;
 }
@@ -168,6 +167,33 @@ function outerBucketInput(caseless: boolean): string {
     (hash, key) => `(i32.mul (i32.xor ${hash} ${key}) (i32.const ${fnvPrime}))`,
     `(i32.const ${fnvOffset | 0})`,
   );
+}
+
+const samplePrime = 0x9e3779b1;
+const sampleCaseMask = 0x20202020;
+
+// Large tables need more entropy than length and the two end bytes (which often share an affix).
+// Setting all four case bits is safe for bucket selection: exact comparison still folds only A–Z.
+function sampledBucket(bytes: Uint8Array, caseless: boolean, bits: number): number {
+  const length = bytes.length;
+  const head = bytes[0]! | ((bytes[1] ?? 0) << 8);
+  const tail = length < 2 ? 0 : bytes[length - 2]! | (bytes[length - 1]! << 8);
+  const sample = head | (tail << 16) | (caseless ? sampleCaseMask : 0);
+  return Math.imul(sample ^ length, samplePrime) >>> (32 - bits);
+}
+
+function sampledBucketInput(caseless: boolean, bits: number, min: number): string {
+  const start = "(i32.add (local.get $input) (local.get $start))";
+  const tail = "(i32.add (local.get $input) (i32.sub (local.get $end) (i32.const 2)))";
+  const pair = `(i32.or (i32.load16_u ${start}) (i32.shl (i32.load16_u ${tail}) (i32.const 16)))`;
+  const sample =
+    min >= 2
+      ? pair
+      : `(if (result i32) (i32.ge_u (local.get $length) (i32.const 2))
+          (then ${pair}) (else (i32.load8_u ${start})))`;
+  const folded = caseless ? `(i32.or ${sample} (i32.const ${sampleCaseMask}))` : sample;
+  return `(i32.shr_u (i32.mul (i32.xor ${folded} (local.get $length))
+    (i32.const ${samplePrime})) (i32.const ${32 - bits}))`;
 }
 
 function hashInput(caseless: boolean): string {
@@ -292,34 +318,43 @@ export function wordTable(
   offset: number,
   caseless = false,
 ): { code: string; data: string; size: number } | undefined {
-  const words = cases.map(({ text }) => [...encoder.encode(text)]);
-  if (
-    words.some((bytes) => bytes.length > maxTableSize) ||
-    tableHeaderBytes + words.reduce((n, bytes) => n + entryTextOffset + bytes.length, 0) >
-      maxTableSize
-  )
-    return;
-  const data = Array<number>(tableHeaderBytes).fill(0);
-  const set16 = (at: number, n: number) => {
-    data[at] = n & 255;
-    data[at + 1] = (n >>> 8) & 255;
-  };
-  for (const [index, bytes] of words.entries()) {
-    const bucket = outerBucket(bytes, caseless) * bucketPointerBytes;
-    const previous = data[bucket]! | (data[bucket + 1]! << 8);
-    const at = data.length;
-    set16(bucket, at);
-    data.push(
-      previous & 255,
-      previous >>> 8,
-      bytes.length & 255,
-      bytes.length >>> 8,
-      results[index]! & 255,
-      (results[index]! >>> 8) & 255,
-      (results[index]! >>> 16) & 255,
-      (results[index]! >>> 24) & 255,
-      ...bytes,
-    );
+  const words = cases.map(({ text }) => encoder.encode(text));
+  if (!words.length) return;
+  let min = Infinity;
+  let max = 0;
+  let textBytes = 0;
+  for (const bytes of words) {
+    if (!bytes.length) return;
+    min = Math.min(min, bytes.length);
+    max = Math.max(max, bytes.length);
+    textBytes += bytes.length;
+  }
+
+  const large = words.length >= 2 * bucketCount;
+  const firstResult = results[0]!;
+  // A shared result leaves room for more buckets without storing it in every entry.
+  const sharedResult = large && results.every((result) => result === firstResult);
+  const textAt = sharedResult ? entryResultOffset : entryTextOffset;
+  const payloadSize = words.length * textAt + textBytes;
+  const availableBuckets = (maxTableSize - payloadSize) / bucketPointerBytes;
+  if (availableBuckets < bucketCount) return;
+  const bits = large
+    ? Math.min(Math.ceil(Math.log2(words.length)), Math.floor(Math.log2(availableBuckets)))
+    : Math.log2(bucketCount);
+  const headerSize = 2 ** bits * bucketPointerBytes;
+  const size = headerSize + payloadSize;
+  const data = new Uint8Array(size);
+  const view = new DataView(data.buffer);
+  let entry = headerSize;
+  for (const [i, bytes] of words.entries()) {
+    const bucket = large ? sampledBucket(bytes, caseless, bits) : outerBucket(bytes, caseless);
+    const head = bucket * bucketPointerBytes;
+    view.setUint16(entry, view.getUint16(head, true), true);
+    view.setUint16(head, entry, true);
+    view.setUint16(entry + entryLengthOffset, bytes.length, true);
+    if (!sharedResult) view.setInt32(entry + entryResultOffset, results[i]!, true);
+    data.set(bytes, entry + textAt);
+    entry += textAt + bytes.length;
   }
   const compareByte =
     "(i32.load8_u (i32.add (local.get $input) (i32.add (local.get $start) (local.get $byteIndex))))";
@@ -327,14 +362,16 @@ export function wordTable(
   const segment = `$${name.slice(1)}data`;
   const ready = `$${name.slice(1)}ready`;
   const addr = `(i32.add (global.get $base) (i32.const ${offset}))`;
-  const min = Math.min(...words.map((bytes) => bytes.length));
-  const max = Math.max(...words.map((bytes) => bytes.length));
-  const hash = outerBucketInput(caseless);
+  const hash = large ? sampledBucketInput(caseless, bits, min) : outerBucketInput(caseless);
+  const bucketIndex = large
+    ? "(local.get $hash)"
+    : `(i32.and (local.get $hash) (i32.const ${bucketMask}))`;
+  const result = sharedResult
+    ? `(i32.const ${firstResult | 0})`
+    : `(i32.load offset=${entryResultOffset} (local.get $entry))`;
   const lengthOffset = `offset=${entryLengthOffset}`;
-  const resultOffset = `offset=${entryResultOffset}`;
-  const textOffset = `offset=${entryTextOffset}`;
-  const size = data.length;
-  const encoded = `"${data.map((byte) => `\\${byte.toString(16).padStart(2, "0")}`).join("")}"`;
+  const textOffset = `offset=${textAt}`;
+  const encoded = `"${Array.from(data, (byte) => `\\${byte.toString(16).padStart(2, "0")}`).join("")}"`;
   return {
     size,
     data: `(data ${segment} ${encoded}) \n (global ${ready} (mut i32) (i32.const 0))`,
@@ -353,7 +390,7 @@ export function wordTable(
       (local.set $hash ${hash})
       (local.set $entry
         (i32.load16_u
-          (i32.add ${addr} (i32.shl (i32.and (local.get $hash) (i32.const ${bucketMask})) (i32.const 1)))))
+          (i32.add ${addr} (i32.shl ${bucketIndex} (i32.const 1)))))
       (block $miss (loop $bucket
         (br_if $miss (i32.eqz (local.get $entry)))
         (local.set $entry (i32.add ${addr} (local.get $entry)))
@@ -362,7 +399,7 @@ export function wordTable(
             (local.set $byteIndex (i32.const 0))
             (block $different (loop $compare
               (if (i32.ge_u (local.get $byteIndex) (local.get $length))
-                (then (return (i32.load ${resultOffset} (local.get $entry)))))
+                (then (return ${result})))
               (br_if $different
                 (i32.ne ${inputCompareByte}
                   (i32.load8_u ${textOffset} (i32.add (local.get $entry) (local.get $byteIndex)))))
