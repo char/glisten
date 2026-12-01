@@ -6,7 +6,8 @@
 ;; by start, outermost first, and laminar; each 16-byte group-style entry is
 ;; [open prefix pointer, prefix length, has attribute]. A group boundary inside a
 ;; span closes the span's element there and reopens it after the group's tag.
-;; The caller reserves enough output for worst-case escaping and tag bytes.
+;; The caller provides 16 readable padding bytes after the source and reserves
+;; worst-case output space for escaping and tags, plus 16 writable padding bytes.
 (module
   (import "env" "memory" (memory 1))
 
@@ -280,6 +281,7 @@
     (local $start i32)
     (local $end i32)
     (local $pieceEnd i32)
+    (local $pieceLength i32)
     (local $styleEntry i32)
     (local $open i32)
     (local $close i32)
@@ -395,10 +397,26 @@
               (local.set $outputCursor (i32.add (local.get $outputCursor) (local.get $open)))))
           (local.set $scanCursor (i32.add (local.get $source) (local.get $start)))
           (local.set $limit (i32.add (local.get $source) (local.get $pieceEnd)))
+          (local.set $pieceLength (i32.sub (local.get $limit) (local.get $scanCursor)))
           (block $text_complete
-            ;; Short runs avoid vector setup and bulk copies altogether.
-            (if (i32.lt_u (i32.sub (local.get $limit) (local.get $scanCursor)) (i32.const 16))
+            (if (i32.le_u (local.get $pieceLength) (i32.const 16))
               (then
+                (local.set $inputChunk (v128.load (local.get $scanCursor)))
+                (local.set $escapeMask
+                  (i8x16.bitmask
+                    (v128.or
+                      (i8x16.eq (local.get $inputChunk) (i8x16.splat (i32.const 38)))
+                      ;; '<' and '>' differ only in bit 1.
+                      (i8x16.eq (v128.or (local.get $inputChunk) (i8x16.splat (i32.const 2)))
+                        (i8x16.splat (i32.const 62))))))
+                ;; Ignore escape bytes beyond the end of this piece.
+                (if (i32.ge_u (i32.ctz (local.get $escapeMask)) (local.get $pieceLength))
+                  (then
+                    ;; Commit only the logical prefix of the vector.
+                    (v128.store (local.get $outputCursor) (local.get $inputChunk))
+                    (local.set $outputCursor
+                      (i32.add (local.get $outputCursor) (local.get $pieceLength)))
+                    (br $text_complete)))
                 (loop $short
                   (br_if $text_complete (i32.ge_u (local.get $scanCursor) (local.get $limit)))
                   (local.set $byte (i32.load8_u (local.get $scanCursor)))
@@ -416,7 +434,7 @@
                       (local.set $outputCursor (i32.add (local.get $outputCursor) (i32.const 1)))))
                   (local.set $scanCursor (i32.add (local.get $scanCursor) (i32.const 1)))
                   (br $short))))
-            ;; Vector loads never cross the run's end, even if padding is available.
+            ;; The long-run scan stops vector loads at the piece boundary.
             (local.set $unescapedRunStart (local.get $scanCursor))
             (loop $text
               (block $found
