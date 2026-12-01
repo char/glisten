@@ -68,19 +68,12 @@ const doubleKey = [
   literal('"'),
 ];
 const keyName = choice(singleKey, doubleKey, plain);
-const headerEnd = lookahead(
-  choice(
-    [bytes(" \t"), literal("#")],
-    [bytes(" \t", { min: 0 }), optional(literal("\r")), lineEnd()],
-  ),
+const scalarLineEnd = choice(
+  [bytes(" \t"), literal("#")],
+  [bytes(" \t", { min: 0 }), optional(literal("\r")), lineEnd()],
 );
-const end = lookahead(
-  choice(
-    [bytes(" \t", { min: 0 }), optional(literal("\r")), lineEnd()],
-    [bytes(" \t"), literal("#")],
-    [byte(",]}")],
-  ),
-);
+const blockEnd = lookahead(scalarLineEnd);
+const flowEnd = lookahead(choice([scalarLineEnd], [bytes(" \t", { min: 0 }), byte(",]}")]));
 const quotedEscape = on(
   "\\",
   literal("\\"),
@@ -92,8 +85,7 @@ const quotedEscape = on(
   ),
   paint("string.escape"),
 );
-const numbers = on(
-  union(digit, "+-."),
+const numericScalar = [
   optional(byte("+-")),
   choice(
     [literal("0x"), bytes(hex)],
@@ -105,9 +97,7 @@ const numbers = on(
     ],
     [literal("."), bytes(digit), optional(byte("eE"), optional(byte("+-")), bytes(digit))],
   ),
-  end,
-  paint("number"),
-);
+];
 const blank = [
   on(" ", bytes(" "), optional(literal("\r")), literal("\n"), paint("string")),
   token("\n", "string"),
@@ -178,7 +168,7 @@ const blockOpen = (kind: "zero" | "indented") => [
       byte("|>"),
       literal(String(n)),
       optional(byte("+-")),
-      headerEnd,
+      blockEnd,
       paint("punctuation.delimiter"),
       setState("line"),
       pushState(`blockHeader_${kind}_${n}`),
@@ -188,7 +178,7 @@ const blockOpen = (kind: "zero" | "indented") => [
       byte("|>"),
       byte("+-"),
       literal(String(n)),
-      headerEnd,
+      blockEnd,
       paint("punctuation.delimiter"),
       setState("line"),
       pushState(`blockHeader_${kind}_${n}`),
@@ -198,7 +188,7 @@ const blockOpen = (kind: "zero" | "indented") => [
     "|>",
     byte("|>"),
     optional(byte("+-")),
-    headerEnd,
+    blockEnd,
     paint("punctuation.delimiter"),
     setState("line"),
     pushState(`blockHeader_${kind}_auto`),
@@ -296,7 +286,7 @@ const syntax = (kind: Indentation, context: CollectionContext = "block") => {
       lookahead(literal(":"), choice([byte(" \t\r\n")], [lineEnd()])),
       paint("property"),
     ),
-    numbers,
+    on(union(digit, "+-."), ...numericScalar, inFlow ? flowEnd : blockEnd, paint("number")),
     on(
       word,
       ...plainScalar,
