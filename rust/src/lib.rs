@@ -108,8 +108,15 @@ impl Highlighter {
         &self.styles
     }
 
+    fn lookup(&self, language: &str) -> Option<usize> {
+        self.names
+            .get(language)
+            .or_else(|| self.names.get(&language.to_ascii_lowercase()))
+            .copied()
+    }
+
     pub fn contains(&self, language: &str) -> bool {
-        self.names.contains_key(&language.to_ascii_lowercase())
+        self.lookup(language).is_some()
     }
 
     pub fn add(&mut self, language: &Language) -> Result<()> {
@@ -147,7 +154,8 @@ impl Highlighter {
     }
 
     pub fn process(&mut self, language: &str, source: &str) -> Result<Highlight> {
-        let mut result = self.compose(language, source, 0)?;
+        let index = self.lookup(language);
+        let mut result = self.compose(language, index, source, 0)?;
         // ABI groups arrive inner-first at equal ends; rendering needs outer-first.
         result.groups.reverse();
         result.groups.sort_by(|a, b| {

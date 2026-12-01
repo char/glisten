@@ -11,7 +11,7 @@ struct Injection {
 }
 
 struct ChildDocument<'a> {
-    label: String,
+    index: Option<usize>,
     text: Cow<'a, str>,
     spans: Peekable<IntoIter<Span>>,
     groups: Vec<Group>,
@@ -31,13 +31,14 @@ impl Highlighter {
     pub(crate) fn compose(
         &mut self,
         language: &str,
+        index: Option<usize>,
         source: &str,
         depth: usize,
     ) -> Result<Highlight> {
         if source.is_empty() {
             return Ok(Highlight::default());
         }
-        let Some(&index) = self.names.get(&language.to_ascii_lowercase()) else {
+        let Some(index) = index else {
             return Ok(Highlight {
                 spans: vec![Span {
                     range: 0..source.len(),
@@ -161,23 +162,19 @@ impl Highlighter {
         let mut result = Highlight::default();
         let mut children = Vec::with_capacity(injections.len());
         for injection in injections {
-            let label = self
-                .names
-                .get(&injection.language.to_ascii_lowercase())
-                .map(|&index| self.runtime.manifest(index).language.clone())
-                .unwrap_or_else(|| "plain".to_owned());
+            let index = self.lookup(&injection.language);
             let text = match injection.pieces.as_slice() {
                 [piece] => Cow::Borrowed(&source[piece.clone()]),
                 pieces => Cow::Owned(pieces.iter().map(|r| &source[r.clone()]).collect()),
             };
-            let child = self.compose(&injection.language, &text, depth + 1)?;
+            let child = self.compose(&injection.language, index, &text, depth + 1)?;
             for name in child.missing {
                 if !result.missing.contains(&name) {
                     result.missing.push(name);
                 }
             }
             children.push(ChildDocument {
-                label,
+                index,
                 text,
                 spans: child.spans.into_iter().peekable(),
                 groups: child.groups,
@@ -189,7 +186,12 @@ impl Highlighter {
                 Part::Span(span) => push_span(&mut result.spans, span),
                 Part::Group(group) => result.groups.push(group),
                 Part::Segment { injection, range } => {
-                    children[injection].append_piece(&mut result, range)
+                    let child = &mut children[injection];
+                    let label = child
+                        .index
+                        .map(|index| self.runtime.manifest(index).language.as_str())
+                        .unwrap_or("plain");
+                    child.append_piece(&mut result, range, label)
                 }
             }
         }
@@ -198,7 +200,7 @@ impl Highlighter {
 }
 
 impl ChildDocument<'_> {
-    fn append_piece(&mut self, result: &mut Highlight, range: Range<usize>) {
+    fn append_piece(&mut self, result: &mut Highlight, range: Range<usize>, label: &str) {
         let start = self.position;
         let end = start + range.len();
         let project = |at: usize| range.start + (at.clamp(start, end) - start);
@@ -233,7 +235,7 @@ impl ChildDocument<'_> {
         result.groups.push(Group {
             range,
             style: crate::LANGUAGE_STYLE,
-            value: Some(self.label.clone()),
+            value: Some(label.to_owned()),
         });
     }
 }
