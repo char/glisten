@@ -72,7 +72,6 @@ export function buildDispatch(
     runSlots,
     counterSlots,
   });
-  const words = wordFunctions(manifest.areaBytes, manifest);
   const scans = new Map<string, string>();
   const scanOf = (bytes: number[], high: boolean) => {
     const key = `${high ? "h" : "a"}:${bytes.join(",")}`;
@@ -156,7 +155,9 @@ export function buildDispatch(
     (if (i32.gt_u (local.get $transitions) (i32.const ${maxTransitions}))
       (then (call $fail)))`;
 
-  const dispatch = dispatchTables(states, fallbacks, caseOf);
+  const { dispatch, columnDefinitions } = dispatchTables(states, fallbacks, caseOf, manifest);
+  // Reserve the dispatch map before allocating any word tables.
+  const words = wordFunctions(manifest.areaBytes, manifest);
 
   const fallbackCode = lowerFallbacks({
     grammar,
@@ -210,6 +211,7 @@ export function buildDispatch(
     separatedFunctions,
     fallbacks,
     dispatch,
+    columnDefinitions,
     fallbackCode,
     caseList,
     caseCode,
@@ -664,48 +666,107 @@ function dispatchTables(
   states: CompilerFeatures["states"],
   fallbacks: string[],
   caseOf: ReturnType<typeof codeBlockRegistry>["caseOf"],
-): string[] {
-  return states.map((state, index) => {
+  manifest: CompilerArea["manifest"],
+) {
+  const rows = states.map((state) => {
     const byByte = new Map<number, string>();
     for (let byte = 0; byte < 256; byte++) {
       const arms = state.arms.filter((arm) => bytesOf(arm.on).includes(byte));
       if (arms.length) byByte.set(byte, caseOf(arms, byte, state.slots === "shared"));
     }
+    return byByte;
+  });
 
-    const keys = [...byByte.keys()];
-    const fallback = fallbacks[index]!;
-    if (!keys.length) return `(br ${fallback})`;
-    if (keys.length >= 8) {
-      const highDefault = byByte.get(255) ?? fallback;
-      let end = 256;
-      while (end > 0 && (byByte.get(end - 1) ?? fallback) === highDefault) end--;
-      if (end === 0) return `(br ${highDefault})`;
+  // Two bytes share a column only if every state sends them to the same target.
+  const groups = new Map<string, number[]>();
+  for (let byte = 0; byte < 256; byte++) {
+    const key = rows.map((row) => row.get(byte) ?? "").join(",");
+    const group = groups.get(key);
+    if (group) group.push(byte);
+    else groups.set(key, [byte]);
+  }
+  // Put classes with more bytes last so more rows can omit them as their default.
+  const classes = [...groups.values()].sort((a, b) => a.length - b.length);
+  const columnMap = new Uint8Array(256);
+  const representatives = classes.map((group, column) => {
+    for (const byte of group) columnMap[byte] = column;
+    return group[0]!;
+  });
 
-      const min = Math.min(...keys);
-      const max = Math.max(...keys);
-      if (end <= max - min + 1) {
-        const table = Array.from({ length: end }, (_, i) => byByte.get(i) ?? fallback);
-        return `(br_table ${table.join(" ")} ${highDefault} (local.get $byte))`;
-      }
-      const table = Array.from(
-        { length: max - min + 1 },
-        (_, i) => byByte.get(min + i) ?? fallback,
-      );
-      const byte = min ? `(i32.sub (local.get $byte) (i32.const ${min}))` : "(local.get $byte)";
-      return `(br_table ${table.join(" ")} ${fallback} ${byte})`;
-    }
-    const groups = new Map<string, number[]>();
-    for (const [byte, label] of byByte) groups.set(label, [...(groups.get(label) ?? []), byte]);
-    return (
-      [...groups]
-        .map(
+  const offset = manifest.areaBytes;
+  const columnIndex = `(i32.load8_u offset=${offset} (i32.add (global.get $base) (local.get $byte)))`;
+  let saving = 0;
+  const choices = rows.map((row, i) => {
+    const fallback = fallbacks[i]!;
+    if (row.size < 8) {
+      const groups = new Map<string, number[]>();
+      for (const [byte, label] of row) groups.set(label, [...(groups.get(label) ?? []), byte]);
+      const direct = [
+        ...[...groups].map(
           ([label, bytes]) =>
             `(br_if ${label}
-              ${bytes.map((b) => `(i32.eq (local.get $byte) (i32.const ${b}))`).reduce((a, b) => `(i32.or ${a} ${b})`)})`,
-        )
-        .join("\n") + `\n(br ${fallback})`
+            ${bytes.map((b) => `(i32.eq (local.get $byte) (i32.const ${b}))`).reduce((a, b) => `(i32.or ${a} ${b})`)})`,
+        ),
+        `(br ${fallback})`,
+      ].join("\n");
+      return { direct };
+    }
+
+    const table = Array.from({ length: 256 }, (_, byte) => row.get(byte) ?? fallback);
+    const direct = byteTable(table, fallback, "(local.get $byte)");
+    const columns = byteTable(
+      representatives.map((byte) => table[byte]!),
+      fallback,
+      columnIndex,
     );
+    const gain = direct.entries - columns.entries;
+    // A smaller table must justify an extra dependent load on the dispatch path.
+    if (gain < 64) return { direct: direct.code };
+    saving += gain - 8; // Estimate the Wasm bytes added by the address and load.
+    return { direct: direct.code, compressed: columns.code };
   });
+
+  // Amortize one map per module with room for padding Binaryen might remove anyway.
+  if (saving < 4 * columnMap.length) {
+    return { dispatch: choices.map(({ direct }) => direct), columnDefinitions: "" };
+  }
+  // Both hosts reserve this area before the module's start function runs.
+  manifest.areaBytes += columnMap.length;
+  const encoded = Array.from(columnMap, (byte) => `\\${byte.toString(16).padStart(2, "0")}`).join(
+    "",
+  );
+  return {
+    dispatch: choices.map(({ direct, compressed }) => compressed ?? direct),
+    columnDefinitions: `(data $dispatchColumns "${encoded}")
+      (func $initDispatchColumns
+        (memory.init $dispatchColumns
+          (i32.add (global.get $base) (i32.const ${offset})) (i32.const 0) (i32.const ${columnMap.length}))
+        (data.drop $dispatchColumns))
+      (start $initDispatchColumns)
+`,
+  };
+}
+
+function byteTable(targets: readonly string[], fallback: string, index: string) {
+  const highDefault = targets.at(-1)!;
+  let end = targets.findLastIndex((target) => target !== highDefault) + 1;
+  if (end === 0) return { code: `(br ${highDefault})`, entries: 0 };
+
+  const min = targets.findIndex((target) => target !== fallback);
+  const max = targets.findLastIndex((target) => target !== fallback);
+  let start = 0;
+  let defaultTarget = highDefault;
+  if (max - min + 1 < end) {
+    start = min;
+    end = max + 1;
+    defaultTarget = fallback;
+  }
+  const table = targets.slice(start, end);
+  const byte = start ? `(i32.sub ${index} (i32.const ${start}))` : index;
+  return {
+    entries: table.length,
+    code: `(br_table ${table.join(" ")} ${defaultTarget} ${byte})`,
+  };
 }
 
 export type DispatchPlan = {
@@ -720,6 +781,7 @@ export type DispatchPlan = {
   separatedFunctions: Map<string, { name: string; code: string }>;
   fallbacks: string[];
   dispatch: string[];
+  columnDefinitions: string;
   fallbackCode: string[];
   caseList: Array<{ label: string; arms: readonly Arm[]; bytes: Set<number>; shared: boolean }>;
   caseCode: string[];

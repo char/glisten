@@ -80,6 +80,7 @@ export function assembleCompiled(
     separatedFunctions,
     fallbacks,
     dispatch,
+    columnDefinitions,
     fallbackCode,
     caseList,
     caseCode,
@@ -253,7 +254,7 @@ export function assembleCompiled(
     container,
     body,
   });
-  const wat = `${moduleDefinitions}${highlight}`;
+  const wat = `${moduleDefinitions}${columnDefinitions}${highlight}`;
   return { wat, manifest };
 }
 
