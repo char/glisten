@@ -133,9 +133,9 @@ const expression = () => [
 // Heredoc delimiters use the 256-byte shell capture. Longer identifiers do not close.
 const footer = (indentation: "exact" | "indented") =>
   on(
-    indentation === "indented" ? union(first, " ") : first,
+    indentation === "indented" ? union(first, space) : first,
     lineStart(),
-    ...(indentation === "indented" ? [bytes(" ", { min: 0 })] : []),
+    ...(indentation === "indented" ? [bytes(space, { min: 0 })] : []),
     shell.queueText(),
     optional(literal("\r")),
     lineEnd(),
