@@ -90,6 +90,7 @@ const effectKinds = {
   captureReset: true,
   captureAppend: true,
   captureMark: true,
+  captureName: true,
   queueEnter: true,
   queueLeave: true,
   queueSave: true,
@@ -203,8 +204,8 @@ function checkSlots(grammar: Grammar): void {
     )
       check(item.slot, "counter");
     if (item.kind === "captureColumn") check(item.slot, "column");
-    if (item.kind === "saveRange" || item.kind === "clearRange" || item.kind === "openNamed")
-      check(item.slot, "range");
+    if (item.kind === "saveRange" || item.kind === "clearRange") check(item.slot, "range");
+    if (item.kind === "openNamed" && item.name.kind !== "queueName") check(item.name, "range");
   };
   visitGrammar(grammar, { matcher, effect });
 }
@@ -229,7 +230,10 @@ export function checkArm(arm: Arm) {
       (effect) => effect.kind === "push" || effect.kind === "pop" || effect.kind === "goto",
     );
     const hasNonAssertion = arm.match.some(
-      (matcher) => matcher.kind !== "queueHas" && !zeroWidthAssertions.has(matcher.kind),
+      (matcher) =>
+        matcher.kind !== "queueHas" &&
+        matcher.kind !== "queueNamed" &&
+        !zeroWidthAssertions.has(matcher.kind),
     );
     const hasInvalidEffect = arm.then.some(
       (effect) =>

@@ -107,6 +107,54 @@ const parts = ({
   if (bareRun === "include") arms.push(on(bareAscii, bytes(bare), ...beforePaint, paint("plain")));
   return arms;
 };
+// Quoted heredoc bodies are literal, so a delimiter naming a language injects it,
+// as in nvim-treesitter, optionally after a LANG_ prefix. Only these catalog names
+// and aliases do: an unknown name such as EOF would otherwise lose the body's string
+// style.
+const heredocLanguages = `
+  awk bash c css d diff dockerfile env fish graphql hcl html ini javascript jq js json lua
+  markdown md nginx nix patch perl php powershell py python r ruby sh sql terraform tf toml ts
+  typescript xml yaml yml zsh
+`
+  .trim()
+  .split(/\s+/);
+const delimiterWord = [paint("label"), shell.captureAppend()];
+const heredocLanguageName = [
+  on(
+    nameRest,
+    bytes(nameRest),
+    classify(
+      heredocLanguages.map((text) => ({ text, then: [...delimiterWord, shell.captureName()] })),
+      delimiterWord,
+      { caseless: true },
+    ),
+  ),
+  token(oneOf(`'"`), "label", popState()),
+];
+const heredocStart = (header: "heredocHeader" | "heredocHeaderStrip") => ({
+  style: "plain" as const,
+  arms: [
+    on(" \t", bytes(" \t"), paint("plain")),
+    redispatch(boundary, popState()),
+    on(
+      `'"`,
+      lookahead(
+        choice(
+          [literal("'"), bytes(nameRest), literal("'")],
+          [literal('"'), bytes(nameRest), literal('"')],
+        ),
+        notNext(wordContinuation),
+      ),
+      byte(`'"`),
+      paint("label"),
+      shell.captureReset(),
+      shell.captureMark(1),
+      pushState(header),
+      pushState("heredocLanguage"),
+    ),
+    redispatch(allBytes, shell.captureReset(), pushState(header)),
+  ],
+});
 const heredocHeader = (footerIndent: "none" | "tabs") => ({
   style: "label" as const,
   captureFallback: true,
@@ -203,6 +251,17 @@ function commandStates({ scope }: { scope: "root" | "sub" | "case" }) {
   const trivia: Arm[] = [
     on(" ", bytes(" \t"), paint("plain")),
     on("\t", bytes(" \t"), paint("plain")),
+    on(
+      "\n",
+      literal("\n"),
+      shell.queueNamed(),
+      paint("plain"),
+      setState(command),
+      pushState("heredocBody"),
+      shell.queueOpen(),
+      pushState("heredocCode"),
+      openInjection({ named: shell.queueName }),
+    ),
     on(
       "\n",
       literal("\n"),
@@ -412,24 +471,23 @@ export default defineGrammar({
       style: "plain",
       arms: [comment, token(oneOf(";\n"), "operator", popState()), ...parts()],
     },
-    heredocStart: {
-      style: "plain",
-      arms: [
-        on(" \t", bytes(" \t"), paint("plain")),
-        redispatch(boundary, popState()),
-        redispatch(allBytes, shell.captureReset(), pushState("heredocHeader")),
-      ],
-    },
-    heredocStartStrip: {
-      style: "plain",
-      arms: [
-        on(" \t", bytes(" \t"), paint("plain")),
-        redispatch(boundary, popState()),
-        redispatch(allBytes, shell.captureReset(), pushState("heredocHeaderStrip")),
-      ],
-    },
+    heredocStart: heredocStart("heredocHeader"),
+    heredocStartStrip: heredocStart("heredocHeaderStrip"),
     heredocHeader: heredocHeader("none"),
     heredocHeaderStrip: heredocHeader("tabs"),
+    heredocLanguage: {
+      style: "label",
+      arms: [
+        on(
+          "Ll",
+          choice([literal("LANG_")], [literal("lang_")]),
+          ...delimiterWord,
+          setState("heredocLanguageName"),
+        ),
+        ...heredocLanguageName,
+      ],
+    },
+    heredocLanguageName: { style: "label", arms: heredocLanguageName },
     heredocSingle: {
       style: "label",
       captureFallback: true,
@@ -455,6 +513,16 @@ export default defineGrammar({
     heredocFooter: {
       style: "plain",
       arms: [
+        on(
+          "\n",
+          literal("\n"),
+          shell.queueNamed(),
+          paint("plain"),
+          setState("heredocBody"),
+          shell.queueOpen(),
+          pushState("heredocCode"),
+          openInjection({ named: shell.queueName }),
+        ),
         on(
           "\n",
           literal("\n"),
@@ -484,6 +552,8 @@ export default defineGrammar({
         backquote({ when: [shell.queueHas(1, 0)] }),
       ],
     },
+    // Above the body frame, so the footer's unwinding closes the injection.
+    heredocCode: { style: "string", arms: [] },
     assignmentStart: {
       style: "plain",
       arms: [

@@ -532,11 +532,7 @@ export function javascript({
   ] as const;
   return defineGrammar<string>({
     name: types ? (jsx ? "tsx" : "typescript") : jsx ? "jsx" : "javascript",
-    ...(types && !jsx
-      ? { aliases: ["ts"] }
-      : jsx && !types
-        ? { aliases: ["javascriptreact"] }
-        : {}),
+    aliases: types ? (jsx ? [] : ["ts"]) : jsx ? ["javascriptreact"] : ["js"],
     initial: "initial",
     states: {
       initial: {

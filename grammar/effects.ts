@@ -65,8 +65,12 @@ export function classify(
 export type RangeEffect =
   | { readonly kind: "saveRange"; readonly slot: RangeSlot }
   | { readonly kind: "clearRange"; readonly slot: RangeSlot };
+/** The name a queue's head entry captured with `captureName`, for `openInjection`. */
+export type QueueName = { readonly kind: "queueName" };
+export const queueName: QueueName = Object.freeze({ kind: "queueName" });
+
 export type InjectionEffect =
-  | { readonly kind: "openNamed"; readonly slot: RangeSlot }
+  | { readonly kind: "openNamed"; readonly name: RangeSlot | QueueName }
   | { readonly kind: "openStatic"; readonly language: string }
   | { readonly kind: "hostPrefix" }
   | { readonly kind: "closeInjection" };
@@ -74,10 +78,10 @@ export type InjectionEffect =
 export const saveRange = (slot: RangeSlot): RangeEffect => ({ kind: "saveRange", slot });
 export const clearRange = (slot: RangeSlot): RangeEffect => ({ kind: "clearRange", slot });
 export const openInjection = (
-  target: { named: RangeSlot; static?: never } | { static: string; named?: never },
+  target: { named: RangeSlot | QueueName; static?: never } | { static: string; named?: never },
 ): InjectionEffect =>
   target.named !== undefined
-    ? { kind: "openNamed", slot: target.named }
+    ? { kind: "openNamed", name: target.named }
     : { kind: "openStatic", language: target.static };
 export const hostPrefix = (): InjectionEffect => ({ kind: "hostPrefix" });
 export const closeInjection = (): InjectionEffect => ({ kind: "closeInjection" });
@@ -108,11 +112,13 @@ export const counterDecrement = (slot: CounterSlot): CounterEffect => ({
 export type CaptureEffect =
   | { readonly kind: "captureReset" }
   | { readonly kind: "captureAppend"; readonly skip: 0 | 1 }
-  | { readonly kind: "captureMark"; readonly flags: 1 };
+  | { readonly kind: "captureMark"; readonly flags: 1 }
+  | { readonly kind: "captureName" };
 
 export const captureReset = (): CaptureEffect => ({ kind: "captureReset" });
 export const captureAppend = (skip: 0 | 1 = 0): CaptureEffect => ({ kind: "captureAppend", skip });
 export const captureMark = (flags: 1): CaptureEffect => ({ kind: "captureMark", flags });
+export const captureName = (): CaptureEffect => ({ kind: "captureName" });
 
 export type QueueEffect =
   | { readonly kind: "queueEnter" }

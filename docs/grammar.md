@@ -86,8 +86,8 @@ state-change restriction as a zero-width redispatch. A state's optional
 `captureFallback` also appends fallback bytes to the shell capture.
 
 Use `redispatch(set, ...steps)` for an explicit non-painting, zero-width arm.
-It retries the same byte after its effects. Its matchers may be `shell.queueHas`
-or zero-width `lookahead`, `notLookahead`, `notNext`, `previousNotIn`, `lineStart`,
+It retries the same byte after its effects. Its matchers may be `shell.queueHas`,
+`shell.queueNamed`, or zero-width `lookahead`, `notLookahead`, `notNext`, `previousNotIn`, `lineStart`,
 or `lineEnd` assertions. Lookaheads can contain consuming matchers such as
 `indentTo` without consuming input themselves. Permitted effects are stack actions, `shell.queueSave`,
 `shell.queueOpen`, `closeInjection`, `shell.captureReset`, `shell.captureMark`,
@@ -187,6 +187,7 @@ Shell-specific matchers are namespaced under `shell`:
   document end.
 - `shell.queueHas(mask = 0, flags = 0)` succeeds without consuming when the
   current owner's FIFO has a head and `(head.flags & mask) === flags`.
+  `shell.queueNamed()` likewise succeeds without consuming when that head has a name.
   `shell.queueText()` matches that head's captured bytes in this document and
   fails for an absent or overflowed head. `shell.queueFooter()` additionally
   requires the matched delimiter to contain no LF and be followed by LF or the
@@ -284,8 +285,10 @@ owners. `shell.captureReset()` clears bytes, flags, and overflow;
 `shell.captureAppend(skip = 0)` appends the matched arm's bytes, optionally
 skipping its first byte; overflow makes subsequent capture and snapshot matches
 fail until reset. `shell.captureMark(1)` sets the quoted flag.
+`shell.captureName()` records the matched arm's `[start, end)` as the capture's
+injection name, replacing any earlier one; reset clears it.
 `shell.queueEnter()` creates a nested owner, `shell.queueLeave()` discards it (leaving root is a no-op),
-`shell.queueSave({ footerIndent })` appends a capture-and-flags snapshot to the
+`shell.queueSave({ footerIndent })` appends a snapshot of the capture, its flags and name to the
 current FIFO with a per-entry indentation policy. `footerIndent` defaults to
 `"none"`; `"tabs"` strips leading tabs on body lines and permits them before a
 footer (Bash `<<-`), while `"whitespace"` permits spaces and tabs before a
@@ -328,7 +331,8 @@ footer rule and the head's indentation policy, unwinds to the recorded depth and
 enters its configured footer state. Under `"whitespace"`, the matched indentation
 is included in the footer style; a non-footer line keeps its body styling. An
 unquoted body joined by a preceding backslash-LF suppresses footer recognition
-on the joined line. The sweep can close a deeper injection.
+on the joined line. The sweep can close a deeper injection: an injection opened
+above a body's frame ends at its footer, as with Bash's quoted heredocs.
 
 ## Speculation
 
@@ -365,7 +369,8 @@ redispatch("\n", abandon()); // in link: retry from its opener
 
 `openInjection({ static: language })` opens a statically named child;
 `openInjection({ named: rangeSlot })` takes the language name from the saved
-source range. On a consuming arm the open effect follows painting; on a
+source range, and `openInjection({ named: shell.queueName })` from the current
+FIFO head's captured name, failing as a resource error without one. On a consuming arm the open effect follows painting; on a
 zero-width redispatch or effect-list fallback it opens at the current byte
 before retrying it in the changed state. At most one injection is active in a
 module at a time; opening another before closing is a resource failure. Subsequent painted bytes become child segments instead of parent style

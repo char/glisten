@@ -530,6 +530,7 @@ function mayCrossLine(matchers: readonly Matcher[]): boolean {
       case "lineEnd":
       case "columnAtLeast":
       case "queueHas":
+      case "queueNamed":
         return empty;
     }
   }

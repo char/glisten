@@ -85,6 +85,7 @@ export function usesCapture(grammar: Grammar): boolean {
         effect.kind === "captureReset" ||
         effect.kind === "captureAppend" ||
         effect.kind === "captureMark" ||
+        effect.kind === "captureName" ||
         effect.kind === "queueSave"
       )
         used = true;
@@ -99,6 +100,7 @@ export function usesQueue(grammar: Grammar): boolean {
     matcher: (matcher) => {
       if (
         matcher.kind === "queueHas" ||
+        matcher.kind === "queueNamed" ||
         matcher.kind === "queueText" ||
         matcher.kind === "queueFooter"
       )
@@ -110,7 +112,8 @@ export function usesQueue(grammar: Grammar): boolean {
         effect.kind === "queueLeave" ||
         effect.kind === "queueSave" ||
         effect.kind === "queueShift" ||
-        effect.kind === "queueOpen"
+        effect.kind === "queueOpen" ||
+        (effect.kind === "openNamed" && effect.name.kind === "queueName")
       )
         used = true;
     },
@@ -166,13 +169,13 @@ export function analyzeGrammar(grammar: Grammar) {
       )
         useCounter(effect.slot);
       if (effect.kind === "captureRun") useRun(effect.slot);
-      if (
-        effect.kind === "saveRange" ||
-        effect.kind === "clearRange" ||
-        effect.kind === "openNamed"
-      ) {
-        if (!ranges.has(effect.slot.name)) ranges.set(effect.slot.name, ranges.size);
-      }
+      const range =
+        effect.kind === "saveRange" || effect.kind === "clearRange"
+          ? effect.slot
+          : effect.kind === "openNamed" && effect.name.kind === "range"
+            ? effect.name
+            : undefined;
+      if (range && !ranges.has(range.name)) ranges.set(range.name, ranges.size);
       if (effect.kind === "openStatic") embeds.add(effect.language);
       if (
         effect.kind === "openNamed" ||

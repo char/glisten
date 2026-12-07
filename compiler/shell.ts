@@ -7,15 +7,19 @@ export const lowerCaptureReset = () => `(call $captureReset)`;
 export const lowerCaptureAppend = (skip: number) =>
   `(call $captureAppend (local.get $input) (local.get $pos) (local.get $next) (i32.const ${skip}))`;
 export const lowerCaptureMark = (flags: number) => `(call $captureMark (i32.const ${flags}))`;
+export const lowerCaptureName = () => `(call $captureName (local.get $pos) (local.get $next))`;
 
 const captureDataOffset = 8;
 const captureFlagsOffset = captureDataOffset + captureLimit;
+// An unset name is the empty range [0, 0].
 const captureLayout = {
   length: 0,
   overflow: 4,
   data: captureDataOffset,
   flags: captureFlagsOffset,
-  bytes: captureFlagsOffset + 4,
+  nameStart: captureFlagsOffset + 4,
+  nameEnd: captureFlagsOffset + 8,
+  bytes: captureFlagsOffset + 12,
 } as const;
 const captureBytes = captureLayout.bytes;
 export const captureAreaBytes = (enabled: boolean): number => (enabled ? captureBytes : 0);
@@ -27,13 +31,19 @@ export function captureWat(offset: number): string {
   const dataOffset = offset + captureLayout.data;
   const dataLoadOffset = `offset=${dataOffset}`;
   const flagsOffset = `offset=${offset + captureLayout.flags}`;
+  const nameStartOffset = `offset=${offset + captureLayout.nameStart}`;
+  const nameEndOffset = `offset=${offset + captureLayout.nameEnd}`;
   return `(func $captureReset
       (i64.store ${lengthOffset} (global.get $base) (i64.const 0))
-      (i32.store ${flagsOffset} (global.get $base) (i32.const 0)))
+      (i32.store ${flagsOffset} (global.get $base) (i32.const 0))
+      (i64.store ${nameStartOffset} (global.get $base) (i64.const 0)))
     (func $captureMark (param $flags i32)
       (i32.store ${flagsOffset}
         (global.get $base)
         (i32.or (i32.load ${flagsOffset} (global.get $base)) (local.get $flags))))
+    (func $captureName (param $start i32) (param $end i32)
+      (i32.store ${nameStartOffset} (global.get $base) (local.get $start))
+      (i32.store ${nameEndOffset} (global.get $base) (local.get $end)))
     (func $captureAppend (param $input i32) (param $start i32) (param $end i32) (param $skip i32)
       (local $length i32) (local $remaining i32) (local $previousLength i32)
       (if (i32.load ${overflowOffset} (global.get $base)) (then (return)))
@@ -287,6 +297,8 @@ const queueEntryLayout = {
   overflow: queueEntryCaptureOffset + captureLayout.overflow,
   data: queueEntryCaptureOffset + captureLayout.data,
   flags: queueEntryCaptureOffset + captureLayout.flags,
+  nameStart: queueEntryCaptureOffset + captureLayout.nameStart,
+  nameEnd: queueEntryCaptureOffset + captureLayout.nameEnd,
   bytes: queueEntryCaptureOffset + captureBytes,
 } as const;
 const queuePairShift = 3;
@@ -320,6 +332,8 @@ export function queueWat(captureOffset: number, ownerOffset: number, bodyOffset:
   const dataOffset = `offset=${queueEntryLayout.data}`;
   const dataInEntry = queueEntryLayout.data;
   const flagsOffset = `offset=${queueEntryLayout.flags}`;
+  const nameStartOffset = `offset=${queueEntryLayout.nameStart}`;
+  const nameEndOffset = `offset=${queueEntryLayout.nameEnd}`;
   const vectorBytes = 16;
   const inputByte = `(i32.load8_u (i32.add (local.get $input) (i32.add (local.get $start) (local.get $index))))`;
   const delimiterByte = `(i32.load8_u (i32.add (local.get $delimiter) (local.get $index)))`;
@@ -464,6 +478,20 @@ export function queueWat(captureOffset: number, ownerOffset: number, bodyOffset:
       (i32.eq
         (i32.and (i32.load ${flagsOffset} (call $queueEntry (local.get $head))) (local.get $mask))
         (local.get $flags)))
+    (func $queueNamed (result i32)
+      (local $head i32) (local $entry i32)
+      (local.set $head (call $queueHead))
+      (if (i32.eqz (local.get $head)) (then (return (i32.const 0))))
+      (local.set $entry (call $queueEntry (local.get $head)))
+      (i32.ne
+        (i32.load ${nameStartOffset} (local.get $entry))
+        (i32.load ${nameEndOffset} (local.get $entry))))
+    (func $queueName (result i32 i32)
+      (local $entry i32)
+      (if (i32.eqz (call $queueNamed)) (then (call $fail)))
+      (local.set $entry (call $queueEntry (call $queueHead)))
+      (i32.load ${nameStartOffset} (local.get $entry))
+      (i32.load ${nameEndOffset} (local.get $entry)))
     (func $queueFooter (param $input i32) (param $pos i32) (param $end i32) (result i32)
       (local $head i32) (local $entry i32) (local $length i32)
       (local.set $head (call $queueHead))
@@ -504,6 +532,10 @@ export function queueWat(captureOffset: number, ownerOffset: number, bodyOffset:
 
 export function lowerQueueHas(mask: number, flags: number, fail: string): string {
   return `(br_if ${fail} (i32.eqz (call $queueHas (i32.const ${mask}) (i32.const ${flags}))))`;
+}
+
+export function lowerQueueNamed(fail: string): string {
+  return `(br_if ${fail} (i32.eqz (call $queueNamed)))`;
 }
 
 export function lowerQueueFooter(fail: string): string {

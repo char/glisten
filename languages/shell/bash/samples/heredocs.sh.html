@@ -1,0 +1,48 @@
+<g-c>#!/usr/bin/env bash</g-c>
+<g-c># A quoted delimiter naming a language injects it into the literal body.</g-c>
+<g-f>python3</g-f> - <g-s>"</g-s><g-v>$@</g-v><g-s>"</g-s> <g-o>&lt;&lt;</g-o><g-l>'PY'</g-l>
+<g-la l="python"><g-k>import</g-k> <g-v>sys</g-v>
+<g-f>print</g-f><g-pb>(</g-pb><g-v>sys</g-v><g-pd>.</g-pd><g-pr>argv</g-pr><g-pb>[</g-pb><g-n>1</g-n><g-pd>:</g-pd><g-pb>]</g-pb><g-pd>,</g-pd> <g-s>"$HOME stays literal"</g-s><g-pb>)</g-pb>
+</g-la><g-l>PY</g-l>
+
+<g-c># Several bodies on one line, each in its own language or none.</g-c>
+<g-f>psql</g-f> --quiet <g-o>&lt;&lt;</g-o><g-l>"SQL"</g-l> <g-o>&gt;</g-o>report.txt <g-o>&lt;&lt;</g-o><g-l>EOF</g-l>
+<g-la l="sql"><g-k>select</g-k> name <g-k>from</g-k> users <g-k>where</g-k> id <g-o>=</g-o> <g-n>1</g-n><g-pd>;</g-pd>
+</g-la><g-l>SQL</g-l>
+<g-s>Generated for </g-s><g-v>$USER</g-v><g-s> on </g-s><g-ps>$(</g-ps><g-f>date</g-f> +%F<g-ps>)</g-ps><g-s>.
+</g-s><g-l>EOF</g-l>
+
+<g-c># Stripped tabs stay with the shell, so the JSON sees clean lines.</g-c>
+<g-k>if</g-k> <g-cb>true</g-cb><g-o>;</g-o> <g-k>then</g-k>
+	<g-f>jq</g-f> . <g-o>&lt;&lt;-</g-o><g-l>'json'</g-l>
+<g-s>	</g-s><g-la l="json"><g-pb>{</g-pb><g-pr>"enabled"</g-pr><g-pd>:</g-pd> <g-cb>true</g-cb><g-pd>,</g-pd> <g-pr>"retries"</g-pr><g-pd>:</g-pd> <g-n>3</g-n><g-pb>}</g-pb>
+</g-la><g-s>	</g-s><g-l>json</g-l>
+<g-k>fi</g-k>
+
+<g-v>config=</g-v><g-ps>$(</g-ps><g-f>cat</g-f> <g-o>&lt;&lt;</g-o><g-l>'yaml'</g-l>
+<g-la l="yaml"><g-pr>retries</g-pr><g-pd>:</g-pd> <g-n>3</g-n>
+</g-la><g-l>yaml</g-l>
+<g-ps>)</g-ps>
+
+<g-c># A LANG_ prefix also names one.</g-c>
+<g-f>node</g-f> <g-o>&lt;&lt;</g-o><g-l>'LANG_JS'</g-l>
+<g-la l="javascript"><g-v>console</g-v><g-o>.</g-o><g-vm>log</g-vm><g-pb>(</g-pb><g-s>`</g-s><g-ps>${</g-ps><g-v>process</g-v><g-o>.</g-o><g-vm>argv</g-vm><g-o>.</g-o><g-vm>length</g-vm><g-ps>}</g-ps><g-s> arguments`</g-s><g-pb>)</g-pb><g-pd>;</g-pd>
+</g-la><g-l>LANG_JS</g-l>
+<g-f>cc</g-f> -x c - <g-o>&lt;&lt;</g-o><g-l>"LANG_C"</g-l>
+<g-la l="c"><g-t>int</g-t> <g-f>main</g-f><g-pb>(</g-pb><g-t>void</g-t><g-pb>)</g-pb> <g-pb>{</g-pb> <g-k>return</g-k> <g-n>0</g-n><g-pd>;</g-pd> <g-pb>}</g-pb>
+</g-la><g-l>LANG_C</g-l>
+<g-f>cc</g-f> -x c - <g-o>&lt;&lt;</g-o><g-l>'C'</g-l>
+<g-la l="c"><g-t>int</g-t> <g-f>main</g-f><g-pb>(</g-pb><g-t>void</g-t><g-pb>)</g-pb> <g-pb>{</g-pb> <g-k>return</g-k> <g-n>1</g-n><g-pd>;</g-pd> <g-pb>}</g-pb>
+</g-la><g-l>C</g-l>
+
+<g-c># Unquoted bodies expand, unknown names stay strings, and a concatenated word</g-c>
+<g-c># is not a language name.</g-c>
+<g-f>cat</g-f> <g-o>&lt;&lt;</g-o><g-l>SQL</g-l>
+<g-s>select '</g-s><g-v>$table</g-v><g-s>';
+</g-s><g-l>SQL</g-l>
+<g-f>cat</g-f> <g-o>&lt;&lt;</g-o><g-l>'EOF'</g-l>
+<g-s>plain text
+</g-s><g-l>EOF</g-l>
+<g-f>cat</g-f> <g-o>&lt;&lt;</g-o><g-l>'PY'X</g-l>
+<g-s>print("not python")
+</g-s><g-l>PYX</g-l>

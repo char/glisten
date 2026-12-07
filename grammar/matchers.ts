@@ -196,6 +196,7 @@ export const captured = (): CaptureMatcher => ({ kind: "captured" });
 
 export type QueueMatcher =
   | { readonly kind: "queueHas"; readonly mask: 0 | 1; readonly flags: 0 | 1 }
+  | { readonly kind: "queueNamed" }
   | { readonly kind: "queueText" }
   | { readonly kind: "queueFooter" };
 
@@ -204,6 +205,7 @@ export const queueHas = (mask: 0 | 1 = 0, flags: 0 | 1 = 0): QueueMatcher => ({
   mask,
   flags,
 });
+export const queueNamed = (): QueueMatcher => ({ kind: "queueNamed" });
 export const queueText = (): QueueMatcher => ({ kind: "queueText" });
 export const queueFooter = (): QueueMatcher => ({ kind: "queueFooter" });
 

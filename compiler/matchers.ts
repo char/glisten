@@ -16,6 +16,7 @@ import {
 import {
   lowerGroup,
   lowerQueueHas,
+  lowerQueueNamed,
   lowerQueueFooter,
   lowerQueueText,
   lowerCaptured,
@@ -396,6 +397,8 @@ export function lowerMatcher(
       return lowerGroup(fail);
     case "queueHas":
       return lowerQueueHas(matcher.mask, matcher.flags, fail);
+    case "queueNamed":
+      return lowerQueueNamed(fail);
     case "queueFooter":
       return lowerQueueFooter(fail);
     case "queueText":

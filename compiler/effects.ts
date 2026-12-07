@@ -5,6 +5,7 @@ import {
   lowerCaptureReset,
   lowerCaptureAppend,
   lowerCaptureMark,
+  lowerCaptureName,
   lowerQueueAction,
   lowerQueueSave,
   lowerQueueOpen,
@@ -222,32 +223,26 @@ export function lowerInjectionActions(
   embeds: string[],
 ): string[] {
   return effects.flatMap((effect) => {
-    if (
-      effect.kind === "saveRange" ||
-      effect.kind === "clearRange" ||
-      effect.kind === "openNamed"
-    ) {
+    if (effect.kind === "saveRange" || effect.kind === "clearRange") {
       const index = rangeSlots.get(effect.slot.name)!;
-      const start = `$rangeStart${index}`;
-      const end = `$rangeEnd${index}`;
-      switch (effect.kind) {
-        case "saveRange":
-          return [
-            `(local.set ${start} (local.get $pos))
-            (local.set ${end} (local.get $matchCursor))`,
+      return effect.kind === "saveRange"
+        ? [
+            `(local.set $rangeStart${index} (local.get $pos))
+            (local.set $rangeEnd${index} (local.get $matchCursor))`,
+          ]
+        : [
+            `(local.set $rangeStart${index} (i32.const 0))
+            (local.set $rangeEnd${index} (i32.const 0))`,
           ];
-        case "clearRange":
-          return [
-            `(local.set ${start} (i32.const 0))
-            (local.set ${end} (i32.const 0))`,
-          ];
-        case "openNamed":
-          return [
-            `(local.set $openStart (local.get ${start}))
-            (local.set $openEnd (local.get ${end}))
-            (local.set $openAction (i32.const ${injectionAction.named}))`,
-          ];
-      }
+    }
+    if (effect.kind === "openNamed") {
+      const index = effect.name.kind === "range" ? rangeSlots.get(effect.name.name)! : undefined;
+      const name =
+        index === undefined
+          ? `(call $queueName) (local.set $openEnd) (local.set $openStart)`
+          : `(local.set $openStart (local.get $rangeStart${index}))
+            (local.set $openEnd (local.get $rangeEnd${index}))`;
+      return [`${name} (local.set $openAction (i32.const ${injectionAction.named}))`];
     }
     if (effect.kind === "openStatic") {
       const language = embeds.indexOf(effect.language);
@@ -324,6 +319,8 @@ export function lowerShapeEffect(effect: Effect, index: number, context: ShapeCo
       return lowerCaptureAppend(effect.skip);
     case "captureMark":
       return lowerCaptureMark(effect.flags);
+    case "captureName":
+      return lowerCaptureName();
     case "resource":
       return `(call $fail)`;
     case "queueSave":
@@ -375,6 +372,7 @@ function lowerArmEffect(effect: Effect, context: ArmEffectContext): void {
     case "captureReset":
     case "captureAppend":
     case "captureMark":
+    case "captureName":
     case "resource":
     case "queueSave":
     case "queueOpen":
@@ -440,6 +438,7 @@ export function targetAssignment(effect: Effect, index: number, names: string[])
     case "captureReset":
     case "captureAppend":
     case "captureMark":
+    case "captureName":
     case "resource":
     case "queueEnter":
     case "queueLeave":
