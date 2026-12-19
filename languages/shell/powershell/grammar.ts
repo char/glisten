@@ -26,6 +26,7 @@ import {
   type Effect,
   type State,
 } from "#/grammar/mod.ts";
+import type { Style } from "#/grammar/styles.ts";
 
 const all = byteSet({ ranges: [[0, 255]] });
 const nonAscii = byteSet({ ranges: [[128, 255]] });
@@ -70,12 +71,10 @@ const attributes = `
 `
   .trim()
   .split(/\s+/);
-const escape = on(
-  "`",
-  literal("`"),
-  choice([literal("\r\n")], [character()]),
-  paint("string.escape"),
-);
+const escaped = (style: Style) =>
+  on("`", literal("`"), choice([literal("\r\n")], [character()]), paint(style));
+const escape = escaped("escape");
+const stringEscape = escaped("string.escape");
 const help = on(
   ".",
   literal("."),
@@ -338,7 +337,12 @@ const states: Record<string, State> = {
   },
   doubleString: {
     style: "string",
-    arms: [token('""', "string.escape"), token('"', "string", popState()), escape, ...variables()],
+    arms: [
+      token('""', "string.escape"),
+      token('"', "string", popState()),
+      stringEscape,
+      ...variables(),
+    ],
   },
   hereSingle: {
     style: "string",
@@ -348,7 +352,7 @@ const states: Record<string, State> = {
     style: "string",
     arms: [
       on('"', lineStart(), literal('"@'), paint("string"), popState()),
-      escape,
+      stringEscape,
       ...variables(),
     ],
   },

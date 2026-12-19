@@ -60,7 +60,8 @@ const comment = on("#", literal("#"), bytes(notNewline, { min: 0 }), paint("comm
 const special = paint("punctuation.special");
 const string = paint("string");
 const variable = paint("variable");
-const escape = paint("string.escape");
+const escape = paint("escape");
+const stringEscape = paint("string.escape");
 
 type PartOptions = { beforePaint?: readonly Effect[]; when?: readonly Matcher[] };
 const parameters = ({ beforePaint = [], when = [] }: PartOptions = {}): Arm[] => [
@@ -272,7 +273,7 @@ function commandStates({ scope }: { scope: "root" | "sub" | "case" }) {
       shell.queueOpen(),
     ),
     token("\n", "plain", setState(command)),
-    token("\\\n", "string.escape"),
+    token("\\\n", "escape"),
     comment,
     on(
       "<>",
@@ -401,7 +402,7 @@ export default defineGrammar({
       style: "plain",
       arms: [
         on(" \t\n", bytes(" \t\n"), paint("plain")),
-        token("\\\n", "string.escape"),
+        token("\\\n", "escape"),
         comment,
         redispatch(allBytes, popState()),
       ],
@@ -453,7 +454,7 @@ export default defineGrammar({
       style: "plain",
       arms: [
         token("((", "punctuation.special", setState("arithmeticFor")),
-        token("\\\n", "string.escape"),
+        token("\\\n", "escape"),
         ...loopVariableArms,
       ],
     },
@@ -538,7 +539,7 @@ export default defineGrammar({
       style: "string",
       arms: [
         token("\n", "string"),
-        on("\\", shell.queueHas(1, 0), literal("\\"), byte("$`\\\n"), escape),
+        on("\\", shell.queueHas(1, 0), literal("\\"), byte("$`\\\n"), stringEscape),
         on("$", shell.queueHas(1, 0), literal("$(("), special, pushState("arithmetic")),
         on(
           "$",
@@ -557,7 +558,7 @@ export default defineGrammar({
     assignmentStart: {
       style: "plain",
       arms: [
-        token("\\\n", "string.escape"),
+        token("\\\n", "escape"),
         token("(", "punctuation.bracket", setState("array")),
         redispatch(boundary, popState()),
         ...parts({ beforePaint: [setState("assignment")] }),
@@ -618,7 +619,7 @@ export default defineGrammar({
             [literal("c"), character()],
             [character()],
           ),
-          escape,
+          stringEscape,
         ),
       ],
     },
@@ -626,7 +627,7 @@ export default defineGrammar({
       style: "string",
       arms: [
         token('"', "string", popState()),
-        on("\\", literal("\\"), byte('$`"\\\n'), escape),
+        on("\\", literal("\\"), byte('$`"\\\n'), stringEscape),
         token("$((", "punctuation.special", pushState("arithmetic")),
         token("$(", "punctuation.special", shell.queueEnter(), pushState("subCommand")),
         ...parameters(),

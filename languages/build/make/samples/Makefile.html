@@ -13,8 +13,8 @@ Building <g-ps>$(</g-ps><g-v>1</g-v><g-ps>)</g-ps>
 <g-l>.PHONY</g-l><g-pd>:</g-pd> all clean
 <g-l>all</g-l><g-pd>:</g-pd> <g-ps>$(</g-ps><g-v>objects</g-v><g-ps>)</g-ps> <g-pd>|</g-pd> build
 <g-ps>	@</g-ps><g-la l="bash"><g-cb>echo</g-cb> <g-s>"building </g-s></g-la><g-v>$@</g-v><g-la l="bash"><g-s> from </g-s></g-la><g-v>$^</g-v><g-la l="bash"><g-s>"</g-s><g-o>;</g-o> <g-cb>printf</g-cb> <g-s>'%s\n'</g-s> <g-s>"</g-s><g-v>$$</g-v><g-s>HOME"</g-s></g-la>
-<g-ps>	+$(</g-ps><g-v>CC</g-v><g-ps>)</g-ps><g-la l="bash"> </g-la><g-ps>$(</g-ps><g-v>CFLAGS</g-v><g-ps>)</g-ps><g-la l="bash"> <g-f>-o</g-f> </g-la><g-v>$@</g-v><g-la l="bash"> </g-la><g-v>$^</g-v><g-la l="bash"> <g-se>\
-</g-se></g-la><g-ps>	</g-ps><g-la l="bash">  <g-o>&amp;&amp;</g-o> <g-cb>echo</g-cb> done</g-la>
+<g-ps>	+$(</g-ps><g-v>CC</g-v><g-ps>)</g-ps><g-la l="bash"> </g-la><g-ps>$(</g-ps><g-v>CFLAGS</g-v><g-ps>)</g-ps><g-la l="bash"> <g-f>-o</g-f> </g-la><g-v>$@</g-v><g-la l="bash"> </g-la><g-v>$^</g-v><g-la l="bash"> <g-e>\
+</g-e></g-la><g-ps>	</g-ps><g-la l="bash">  <g-o>&amp;&amp;</g-o> <g-cb>echo</g-cb> done</g-la>
 
 <g-ps>%</g-ps><g-l>.o</g-l><g-pd>:</g-pd> <g-ps>%</g-ps>.c
 <g-ps>	$(</g-ps><g-v>CC</g-v><g-ps>)</g-ps><g-la l="bash"> <g-f>-c</g-f> </g-la><g-v>$&lt;</g-v><g-la l="bash"> -o </g-la><g-v>$@</g-v>

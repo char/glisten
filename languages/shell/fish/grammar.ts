@@ -48,7 +48,7 @@ const builtins = `
   .trim()
   .split(/\s+/);
 const variables = on("$", bytes("$"), bytes(name), paint("variable"), pushState("indexProbe"));
-const escape = on("\\", literal("\\"), character(), paint("string.escape"));
+const escape = on("\\", literal("\\"), character(), paint("escape"));
 const parts = [
   token("$(", "punctuation.special", pushState("subCommand")),
   token("(", "punctuation.special", pushState("subCommand")),

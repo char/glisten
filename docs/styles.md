@@ -12,6 +12,7 @@ Grammars paint names from `grammar/styles.ts`. A module's manifest carries the t
 | `attribute`             | `at` | Attribute names and CSS pseudo-classes           |
 | `string`                | `s`  | Strings and delimiters                           |
 | `string.escape`         | `se` | String escapes                                   |
+| `escape`                | `e`  | Escapes and line continuations outside strings   |
 | `number`                | `n`  | Numeric literals                                 |
 | `constant`              | `cn` | Named constants (by syntax or naming convention) |
 | `constant.builtin`      | `cb` | Built-in constants                               |

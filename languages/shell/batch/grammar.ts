@@ -73,7 +73,7 @@ const commandCases = [
 const variables = [
   on("%", literal("%%~"), bytes(union(letter, digit, "_$:")), paint("variable")),
   on("%", literal("%%"), byte(letter), paint("variable")),
-  token("%%", "string.escape"),
+  token("%%", "escape"),
   on(
     "%",
     literal("%~"),
@@ -85,12 +85,7 @@ const variables = [
   on("%", literal("%"), bytes(varBody), literal("%"), paint("variable")),
   on("!", literal("!"), bytes(delayedBody), literal("!"), paint("variable")),
 ];
-const escape = on(
-  "^",
-  literal("^"),
-  choice([literal("\r\n")], [character()]),
-  paint("string.escape"),
-);
+const escape = on("^", literal("^"), choice([literal("\r\n")], [character()]), paint("escape"));
 const redirect = on(
   "0123456789<>",
   optional(bytes(digit)),

@@ -5,7 +5,7 @@
 <g-v>literal=</g-v><g-s>'a $variable and a backslash \ stay literal'</g-s>
 <g-cb>printf</g-cb> <g-s>'%s\n'</g-s> <g-s>"</g-s><g-v>$greeting</g-v><g-s>"</g-s> <g-s>"</g-s><g-v>$literal</g-v><g-s>"</g-s>
 <g-cb>printf</g-cb> <g-s>'%s\n'</g-s> <g-s>$'first</g-s><g-se>\n</g-se><g-s>second</g-s><g-se>\t\x41\u263a</g-se><g-s>'</g-s>
-<g-cb>printf</g-cb> <g-s>'%s\n'</g-s> pre<g-s>"</g-s><g-v>$name</g-v><g-s>"</g-s>post escaped<g-se>\ </g-se>space <g-se>\é</g-se>
+<g-cb>printf</g-cb> <g-s>'%s\n'</g-s> pre<g-s>"</g-s><g-v>$name</g-v><g-s>"</g-s>post escaped<g-e>\ </g-e>space <g-e>\é</g-e>
 
 <g-v>path=</g-v><g-ps>${</g-ps><g-v>PATH:-/usr/bin</g-v><g-ps>}</g-ps>
 <g-v>base=</g-v><g-ps>${</g-ps><g-v>path##*/</g-v><g-ps>}</g-ps>
