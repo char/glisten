@@ -1,0 +1,4 @@
+/// Workspace members.
+Workspace {
+    members: ["std", "pkg/**", "apps/*"]
+}

@@ -1,0 +1,10 @@
+/// Package manifest for the demo.
+Package {
+    name: "glisten-demo"
+    src: "src"
+    entry: "demo.main"
+    caps: [.Fs, .Net, .Clock]
+    deps: [
+        Dep { name: "http", caps: [.Net, .Clock] }
+    ]
+}

@@ -1,0 +1,30 @@
+/// Doc comments and literal forms.
+// Line comments end at the newline.
+
+@#c0ffee
+fn literals() {
+    let dec = 1_000_000
+    let hex = 0xffu8
+    let oct = 0o755
+    let bin = 0b1010_0101
+    let float = 3.14f64
+    let exp = 1e-9
+    let c = 'a'
+    let esc = '\n'
+    let bytes = b"AB\x00"
+    let cstr = c"hello"
+    let raw = r"C:\path\name"
+    let raw_hash = r#"contains "quotes" and # hashes"#
+    let block = """
+        line one
+        ${dec + 1}
+        """
+    let text = "hello $name, $$5, ${user.name}"
+    let range = 1..=10
+    let bits = ~0xff & (1 << 4) | 3
+    let ok = true && !false || value ?? 0
+    let closure = |x: u64| x + 1
+    let callback: fn(u64) -> u64 = dec
+    let quoted = quote { $(dec) }
+    let raw_ident = r#match
+}

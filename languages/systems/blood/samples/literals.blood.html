@@ -1,0 +1,30 @@
+<g-c>/// Doc comments and literal forms.</g-c>
+<g-c>// Line comments end at the newline.</g-c>
+
+<g-at>@#c0ffee</g-at>
+<g-k>fn</g-k> <g-f>literals</g-f><g-pb>()</g-pb> <g-pb>{</g-pb>
+    <g-k>let</g-k> <g-v>dec</g-v> <g-o>=</g-o> <g-n>1_000_000</g-n>
+    <g-k>let</g-k> <g-v>hex</g-v> <g-o>=</g-o> <g-n>0xffu8</g-n>
+    <g-k>let</g-k> <g-v>oct</g-v> <g-o>=</g-o> <g-n>0o755</g-n>
+    <g-k>let</g-k> <g-v>bin</g-v> <g-o>=</g-o> <g-n>0b1010_0101</g-n>
+    <g-k>let</g-k> <g-v>float</g-v> <g-o>=</g-o> <g-n>3.14f64</g-n>
+    <g-k>let</g-k> <g-v>exp</g-v> <g-o>=</g-o> <g-n>1e-9</g-n>
+    <g-k>let</g-k> <g-v>c</g-v> <g-o>=</g-o> <g-s>'a'</g-s>
+    <g-k>let</g-k> <g-v>esc</g-v> <g-o>=</g-o> <g-s>'</g-s><g-se>\n</g-se><g-s>'</g-s>
+    <g-k>let</g-k> <g-v>bytes</g-v> <g-o>=</g-o> <g-s>b"AB</g-s><g-se>\x00</g-se><g-s>"</g-s>
+    <g-k>let</g-k> <g-v>cstr</g-v> <g-o>=</g-o> <g-s>c"hello"</g-s>
+    <g-k>let</g-k> <g-v>raw</g-v> <g-o>=</g-o> <g-s>r"C:\path\name"</g-s>
+    <g-k>let</g-k> <g-v>raw_hash</g-v> <g-o>=</g-o> <g-s>r#"contains "quotes" and # hashes"#</g-s>
+    <g-k>let</g-k> <g-v>block</g-v> <g-o>=</g-o> <g-s>"""
+        line one
+        </g-s><g-ps>${</g-ps><g-v>dec</g-v> <g-o>+</g-o> <g-n>1</g-n><g-ps>}</g-ps><g-s>
+        """</g-s>
+    <g-k>let</g-k> <g-v>text</g-v> <g-o>=</g-o> <g-s>"hello </g-s><g-ps>$name</g-ps><g-s>, </g-s><g-se>$$</g-se><g-s>5, </g-s><g-ps>${</g-ps><g-v>user</g-v><g-pd>.</g-pd><g-pr>name</g-pr><g-ps>}</g-ps><g-s>"</g-s>
+    <g-k>let</g-k> <g-v>range</g-v> <g-o>=</g-o> <g-n>1</g-n><g-o>..=</g-o><g-n>10</g-n>
+    <g-k>let</g-k> <g-v>bits</g-v> <g-o>=</g-o> <g-o>~</g-o><g-n>0xff</g-n> <g-o>&amp;</g-o> <g-pb>(</g-pb><g-n>1</g-n> <g-o>&lt;&lt;</g-o> <g-n>4</g-n><g-pb>)</g-pb> <g-o>|</g-o> <g-n>3</g-n>
+    <g-k>let</g-k> <g-v>ok</g-v> <g-o>=</g-o> <g-cb>true</g-cb> <g-o>&amp;&amp;</g-o> <g-o>!</g-o><g-cb>false</g-cb> <g-o>||</g-o> <g-v>value</g-v> <g-o>??</g-o> <g-n>0</g-n>
+    <g-k>let</g-k> <g-v>closure</g-v> <g-o>=</g-o> <g-o>|</g-o><g-v>x</g-v><g-pd>:</g-pd> <g-t>u64</g-t><g-o>|</g-o> <g-v>x</g-v> <g-o>+</g-o> <g-n>1</g-n>
+    <g-k>let</g-k> <g-v>callback</g-v><g-pd>:</g-pd> <g-k>fn</g-k><g-pb>(</g-pb><g-t>u64</g-t><g-pb>)</g-pb> <g-o>-&gt;</g-o> <g-t>u64</g-t> <g-o>=</g-o> <g-v>dec</g-v>
+    <g-k>let</g-k> <g-v>quoted</g-v> <g-o>=</g-o> <g-k>quote</g-k> <g-pb>{</g-pb> <g-ps>$(</g-ps><g-v>dec</g-v><g-pb>)</g-pb> <g-pb>}</g-pb>
+    <g-k>let</g-k> <g-v>raw_ident</g-v> <g-o>=</g-o> <g-v>r#match</g-v>
+<g-pb>}</g-pb>

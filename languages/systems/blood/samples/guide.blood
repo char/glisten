@@ -1,0 +1,53 @@
+#!/usr/bin/env blood
+namespace shop.cart
+
+/// A line item in a cart.
+@derive(Copy, Eq, Show)
+pub struct Line { sku: str, qty: u64 = 1 }
+
+@derive(Copy, Eq, Show)
+pub enum Status { Open, Paid { at: u64 } }
+
+pub const MAX_ITEMS: u64 = 100
+
+type Percent = u64 where self <= 100
+
+pub trait Named {
+    fn name(self) -> str
+}
+
+impl Named for Line {
+    fn name(self) -> str { self.sku.clone() }
+}
+
+pub fn Line.total(l: Line) -> u64 { l.qty * 3 }
+
+extern service Stats {
+    fn mean(xs: [f64]) -> f64 = "stats_mean"
+}
+
+fn checked(n: u64) -> u64 fails { TooBig } {
+    if n > 100 { fail TooBig { n } } else { n }
+}
+
+@inline
+fn fast(n: u64) -> u64 { n }
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let line = Line { sku: "widget", qty: 3 }
+    let total = line.total()
+    std.sys.Stdio.write_out("total: $total (${line.qty} items)\n")?
+    0
+}
+
+test "labels fill a struct parameter" {
+    assert list("ab", offset: 5) == "ab 5 10"
+}
+
+test "match takes a tuple" (seed: u64) {
+    provide { std.sys.MemFs } {
+        let pair = (.Some(1), .None)
+        for x in [1, 2, 3] { assert x > 0 }
+        match pair { (.Some(x), .Some(y)) => x + y, _ => 0 }
+    }
+}

@@ -1,0 +1,53 @@
+<g-c>#!/usr/bin/env blood</g-c>
+<g-k>namespace</g-k> <g-v>shop</g-v><g-pd>.</g-pd><g-pr>cart</g-pr>
+
+<g-c>/// A line item in a cart.</g-c>
+<g-at>@derive</g-at><g-pb>(</g-pb><g-t>Copy</g-t><g-pd>,</g-pd> <g-t>Eq</g-t><g-pd>,</g-pd> <g-t>Show</g-t><g-pb>)</g-pb>
+<g-k>pub</g-k> <g-k>struct</g-k> <g-t>Line</g-t> <g-pb>{</g-pb> <g-pr>sku</g-pr><g-pd>:</g-pd> <g-t>str</g-t><g-pd>,</g-pd> <g-pr>qty</g-pr><g-pd>:</g-pd> <g-t>u64</g-t> <g-o>=</g-o> <g-n>1</g-n> <g-pb>}</g-pb>
+
+<g-at>@derive</g-at><g-pb>(</g-pb><g-t>Copy</g-t><g-pd>,</g-pd> <g-t>Eq</g-t><g-pd>,</g-pd> <g-t>Show</g-t><g-pb>)</g-pb>
+<g-k>pub</g-k> <g-k>enum</g-k> <g-t>Status</g-t> <g-pb>{</g-pb> <g-t>Open</g-t><g-pd>,</g-pd> <g-t>Paid</g-t> <g-pb>{</g-pb> <g-pr>at</g-pr><g-pd>:</g-pd> <g-t>u64</g-t> <g-pb>}</g-pb> <g-pb>}</g-pb>
+
+<g-k>pub</g-k> <g-k>const</g-k> <g-cn>MAX_ITEMS</g-cn><g-pd>:</g-pd> <g-t>u64</g-t> <g-o>=</g-o> <g-n>100</g-n>
+
+<g-k>type</g-k> <g-t>Percent</g-t> <g-o>=</g-o> <g-t>u64</g-t> <g-k>where</g-k> <g-v>self</g-v> <g-o>&lt;=</g-o> <g-n>100</g-n>
+
+<g-k>pub</g-k> <g-k>trait</g-k> <g-t>Named</g-t> <g-pb>{</g-pb>
+    <g-k>fn</g-k> <g-f>name</g-f><g-pb>(</g-pb><g-v>self</g-v><g-pb>)</g-pb> <g-o>-&gt;</g-o> <g-t>str</g-t>
+<g-pb>}</g-pb>
+
+<g-k>impl</g-k> <g-t>Named</g-t> <g-k>for</g-k> <g-t>Line</g-t> <g-pb>{</g-pb>
+    <g-k>fn</g-k> <g-f>name</g-f><g-pb>(</g-pb><g-v>self</g-v><g-pb>)</g-pb> <g-o>-&gt;</g-o> <g-t>str</g-t> <g-pb>{</g-pb> <g-v>self</g-v><g-pd>.</g-pd><g-pr>sku</g-pr><g-pd>.</g-pd><g-f>clone</g-f><g-pb>()</g-pb> <g-pb>}</g-pb>
+<g-pb>}</g-pb>
+
+<g-k>pub</g-k> <g-k>fn</g-k> <g-t>Line</g-t><g-pd>.</g-pd><g-f>total</g-f><g-pb>(</g-pb><g-v>l</g-v><g-pd>:</g-pd> <g-t>Line</g-t><g-pb>)</g-pb> <g-o>-&gt;</g-o> <g-t>u64</g-t> <g-pb>{</g-pb> <g-v>l</g-v><g-pd>.</g-pd><g-pr>qty</g-pr> <g-o>*</g-o> <g-n>3</g-n> <g-pb>}</g-pb>
+
+<g-k>extern</g-k> <g-k>service</g-k> <g-t>Stats</g-t> <g-pb>{</g-pb>
+    <g-k>fn</g-k> <g-f>mean</g-f><g-pb>(</g-pb><g-v>xs</g-v><g-pd>:</g-pd> <g-pb>[</g-pb><g-t>f64</g-t><g-pb>])</g-pb> <g-o>-&gt;</g-o> <g-t>f64</g-t> <g-o>=</g-o> <g-s>"stats_mean"</g-s>
+<g-pb>}</g-pb>
+
+<g-k>fn</g-k> <g-f>checked</g-f><g-pb>(</g-pb><g-v>n</g-v><g-pd>:</g-pd> <g-t>u64</g-t><g-pb>)</g-pb> <g-o>-&gt;</g-o> <g-t>u64</g-t> <g-k>fails</g-k> <g-pb>{</g-pb> <g-t>TooBig</g-t> <g-pb>}</g-pb> <g-pb>{</g-pb>
+    <g-k>if</g-k> <g-v>n</g-v> <g-o>&gt;</g-o> <g-n>100</g-n> <g-pb>{</g-pb> <g-k>fail</g-k> <g-t>TooBig</g-t> <g-pb>{</g-pb> <g-v>n</g-v> <g-pb>}</g-pb> <g-pb>}</g-pb> <g-k>else</g-k> <g-pb>{</g-pb> <g-v>n</g-v> <g-pb>}</g-pb>
+<g-pb>}</g-pb>
+
+<g-at>@inline</g-at>
+<g-k>fn</g-k> <g-f>fast</g-f><g-pb>(</g-pb><g-v>n</g-v><g-pd>:</g-pd> <g-t>u64</g-t><g-pb>)</g-pb> <g-o>-&gt;</g-o> <g-t>u64</g-t> <g-pb>{</g-pb> <g-v>n</g-v> <g-pb>}</g-pb>
+
+<g-k>pub</g-k> <g-k>fn</g-k> <g-f>main</g-f><g-pb>()</g-pb> <g-o>-&gt;</g-o> <g-t>u8</g-t> <g-k>needs</g-k> <g-pb>{</g-pb> <g-v>std</g-v><g-pd>.</g-pd><g-pr>sys</g-pr><g-pd>.</g-pd><g-t>Stdio</g-t> <g-pb>}</g-pb> <g-pb>{</g-pb>
+    <g-k>let</g-k> <g-v>line</g-v> <g-o>=</g-o> <g-t>Line</g-t> <g-pb>{</g-pb> <g-v>sku</g-v><g-pd>:</g-pd> <g-s>"widget"</g-s><g-pd>,</g-pd> <g-v>qty</g-v><g-pd>:</g-pd> <g-n>3</g-n> <g-pb>}</g-pb>
+    <g-k>let</g-k> <g-v>total</g-v> <g-o>=</g-o> <g-v>line</g-v><g-pd>.</g-pd><g-f>total</g-f><g-pb>()</g-pb>
+    <g-v>std</g-v><g-pd>.</g-pd><g-pr>sys</g-pr><g-pd>.</g-pd><g-t>Stdio</g-t><g-pd>.</g-pd><g-f>write_out</g-f><g-pb>(</g-pb><g-s>"total: </g-s><g-ps>$total</g-ps><g-s> (</g-s><g-ps>${</g-ps><g-v>line</g-v><g-pd>.</g-pd><g-pr>qty</g-pr><g-ps>}</g-ps><g-s> items)</g-s><g-se>\n</g-se><g-s>"</g-s><g-pb>)</g-pb><g-o>?</g-o>
+    <g-n>0</g-n>
+<g-pb>}</g-pb>
+
+<g-k>test</g-k> <g-s>"labels fill a struct parameter"</g-s> <g-pb>{</g-pb>
+    <g-k>assert</g-k> <g-f>list</g-f><g-pb>(</g-pb><g-s>"ab"</g-s><g-pd>,</g-pd> <g-pr>offset</g-pr><g-pd>:</g-pd> <g-n>5</g-n><g-pb>)</g-pb> <g-o>==</g-o> <g-s>"ab 5 10"</g-s>
+<g-pb>}</g-pb>
+
+<g-k>test</g-k> <g-s>"match takes a tuple"</g-s> <g-pb>(</g-pb><g-v>seed</g-v><g-pd>:</g-pd> <g-t>u64</g-t><g-pb>)</g-pb> <g-pb>{</g-pb>
+    <g-k>provide</g-k> <g-pb>{</g-pb> <g-v>std</g-v><g-pd>.</g-pd><g-pr>sys</g-pr><g-pd>.</g-pd><g-t>MemFs</g-t> <g-pb>}</g-pb> <g-pb>{</g-pb>
+        <g-k>let</g-k> <g-v>pair</g-v> <g-o>=</g-o> <g-pb>(</g-pb><g-pd>.</g-pd><g-t>Some</g-t><g-pb>(</g-pb><g-n>1</g-n><g-pb>)</g-pb><g-pd>,</g-pd> <g-pd>.</g-pd><g-t>None</g-t><g-pb>)</g-pb>
+        <g-k>for</g-k> <g-v>x</g-v> <g-k>in</g-k> <g-pb>[</g-pb><g-n>1</g-n><g-pd>,</g-pd> <g-n>2</g-n><g-pd>,</g-pd> <g-n>3</g-n><g-pb>]</g-pb> <g-pb>{</g-pb> <g-k>assert</g-k> <g-v>x</g-v> <g-o>&gt;</g-o> <g-n>0</g-n> <g-pb>}</g-pb>
+        <g-k>match</g-k> <g-v>pair</g-v> <g-pb>{</g-pb> <g-pb>(</g-pb><g-pd>.</g-pd><g-t>Some</g-t><g-pb>(</g-pb><g-v>x</g-v><g-pb>)</g-pb><g-pd>,</g-pd> <g-pd>.</g-pd><g-t>Some</g-t><g-pb>(</g-pb><g-v>y</g-v><g-pb>))</g-pb> <g-o>=&gt;</g-o> <g-v>x</g-v> <g-o>+</g-o> <g-v>y</g-v><g-pd>,</g-pd> <g-v>_</g-v> <g-o>=&gt;</g-o> <g-n>0</g-n> <g-pb>}</g-pb>
+    <g-pb>}</g-pb>
+<g-pb>}</g-pb>

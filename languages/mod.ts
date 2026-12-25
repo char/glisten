@@ -5,6 +5,7 @@ export { default as astro } from "./web/astro/grammar.ts";
 export { default as awk } from "./scripting/awk/grammar.ts";
 export { default as bash } from "./shell/bash/grammar.ts";
 export { default as batch } from "./shell/batch/grammar.ts";
+export { default as blood } from "./systems/blood/grammar.ts";
 export { default as c } from "./systems/c/grammar.ts";
 export { default as "c-sharp" } from "./managed/c-sharp/grammar.ts";
 export { default as caddy } from "./config/caddy/grammar.ts";
