@@ -1,0 +1,9 @@
+<g-f>module</g-f><g-pb>(</g-pb><g-pr>name</g-pr> <g-o>=</g-o> <g-s>"glisten"</g-s><g-pd>,</g-pd> <g-pr>version</g-pr> <g-o>=</g-o> <g-s>"0.1.0"</g-s><g-pb>)</g-pb>
+
+<g-f>bazel_dep</g-f><g-pb>(</g-pb><g-pr>name</g-pr> <g-o>=</g-o> <g-s>"rules_cc"</g-s><g-pd>,</g-pd> <g-pr>version</g-pr> <g-o>=</g-o> <g-s>"0.0.9"</g-s><g-pb>)</g-pb>
+<g-f>bazel_dep</g-f><g-pb>(</g-pb><g-pr>name</g-pr> <g-o>=</g-o> <g-s>"platforms"</g-s><g-pd>,</g-pd> <g-pr>version</g-pr> <g-o>=</g-o> <g-s>"0.0.10"</g-s><g-pb>)</g-pb>
+
+<g-f>local_path_override</g-f><g-pb>(</g-pb>
+    <g-pr>module_name</g-pr> <g-o>=</g-o> <g-s>"rules_cc"</g-s><g-pd>,</g-pd>
+    <g-pr>path</g-pr> <g-o>=</g-o> <g-s>"../rules_cc"</g-s><g-pd>,</g-pd>
+<g-pb>)</g-pb>

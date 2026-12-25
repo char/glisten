@@ -1,0 +1,27 @@
+<g-c># Literals, strings, and operator edge cases.</g-c>
+
+<g-v>raw_string</g-v> <g-o>=</g-o> <g-s>r"a\nb"</g-s>
+<g-v>raw_bytes</g-v> <g-o>=</g-o> <g-s>rb'C:\path\name'</g-s>
+<g-v>bytes_literal</g-v> <g-o>=</g-o> <g-s>b"abc</g-s><g-se>\x00\xff</g-se><g-s>"</g-s>
+<g-v>multiline</g-v> <g-o>=</g-o> <g-s>"""
+first line
+second "quote"
+"""</g-s>
+<g-v>escaped</g-v> <g-o>=</g-o> <g-s>"tab</g-s><g-se>\t</g-se><g-s>newline</g-s><g-se>\n</g-se><g-s>backslash</g-s><g-se>\\</g-se><g-s>quote</g-s><g-se>\"\u0041\U0001F600</g-se><g-s>"</g-s>
+<g-v>continued</g-v> <g-o>=</g-o> <g-s>"prefix"</g-s> <g-o>+</g-o> <g-e>\
+</g-e>    <g-s>"suffix"</g-s>
+
+<g-v>octal</g-v> <g-o>=</g-o> <g-n>0o755</g-n>
+<g-v>hex</g-v> <g-o>=</g-o> <g-n>0x7f</g-n>
+<g-v>big</g-v> <g-o>=</g-o> <g-n>1234567</g-n>
+<g-v>float_literal</g-v> <g-o>=</g-o> <g-n>1.5e-3</g-n>
+<g-v>leading_dot</g-v> <g-o>=</g-o> <g-n>.5</g-n>
+<g-v>trailing_dot</g-v> <g-o>=</g-o> <g-n>1.</g-n>
+
+<g-v>bitwise</g-v> <g-o>=</g-o> <g-o>~</g-o><g-pb>(</g-pb><g-n>0x0f</g-n> <g-o>|</g-o> <g-n>0x10</g-n><g-pb>)</g-pb> <g-o>&amp;</g-o> <g-n>0x3f</g-n> <g-o>^</g-o> <g-n>0x01</g-n>
+<g-v>shift</g-v> <g-o>=</g-o> <g-n>1</g-n> <g-o>&lt;&lt;</g-o> <g-n>4</g-n> <g-o>&gt;&gt;</g-o> <g-n>1</g-n>
+<g-v>floored</g-v> <g-o>=</g-o> <g-n>7</g-n> <g-o>//</g-o> <g-n>2</g-n>
+<g-v>floored</g-v> <g-o>//=</g-o> <g-n>2</g-n>
+
+<g-v>comparison</g-v> <g-o>=</g-o> <g-n>1</g-n> <g-o>&lt;=</g-o> <g-n>2</g-n> <g-k>and</g-k> <g-n>3</g-n> <g-o>&gt;=</g-o> <g-n>2</g-n> <g-k>or</g-k> <g-k>not</g-k> <g-cb>False</g-cb>
+<g-v>membership</g-v> <g-o>=</g-o> <g-s>"x"</g-s> <g-k>in</g-k> <g-pb>[</g-pb><g-s>"x"</g-s><g-pd>,</g-pd> <g-s>"y"</g-s><g-pb>]</g-pb> <g-k>and</g-k> <g-s>"z"</g-s> <g-k>not</g-k> <g-k>in</g-k> <g-pb>[</g-pb><g-s>"x"</g-s><g-pb>]</g-pb>

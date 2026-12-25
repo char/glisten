@@ -1,0 +1,28 @@
+<g-s>"""Starlark rules and helpers for Bazel."""</g-s>
+
+<g-k>load</g-k><g-pb>(</g-pb><g-s>"//rules:providers.bzl"</g-s><g-pd>,</g-pd> <g-s>"BuildInfo"</g-s><g-pb>)</g-pb>
+
+<g-cn>DEFAULT_COPTS</g-cn> <g-o>=</g-o> <g-pb>[</g-pb><g-s>"-O2"</g-s><g-pd>,</g-pd> <g-s>"-Wall"</g-s><g-pb>]</g-pb>
+
+<g-k>def</g-k> <g-f>_impl</g-f><g-pb>(</g-pb><g-v>ctx</g-v><g-pb>)</g-pb><g-pd>:</g-pd>
+    <g-v>args</g-v> <g-o>=</g-o> <g-v>ctx</g-v><g-pd>.</g-pd><g-pr>actions</g-pr><g-pd>.</g-pd><g-f>args</g-f><g-pb>()</g-pb>
+    <g-k>for</g-k> <g-v>src</g-v> <g-k>in</g-k> <g-v>ctx</g-v><g-pd>.</g-pd><g-pr>files</g-pr><g-pd>.</g-pd><g-pr>srcs</g-pr><g-pd>:</g-pd>
+        <g-k>if</g-k> <g-v>src</g-v><g-pd>.</g-pd><g-pr>extension</g-pr> <g-k>not</g-k> <g-k>in</g-k> <g-pb>(</g-pb><g-s>"cc"</g-s><g-pd>,</g-pd> <g-s>"cpp"</g-s><g-pd>,</g-pd> <g-s>"h"</g-s><g-pb>)</g-pb><g-pd>:</g-pd>
+            <g-k>continue</g-k>
+        <g-v>args</g-v><g-pd>.</g-pd><g-f>add</g-f><g-pb>(</g-pb><g-v>src</g-v><g-pd>.</g-pd><g-pr>path</g-pr><g-pb>)</g-pb>
+    <g-k>return</g-k> <g-pb>[</g-pb><g-f>BuildInfo</g-f><g-pb>(</g-pb><g-pr>files</g-pr> <g-o>=</g-o> <g-f>depset</g-f><g-pb>(</g-pb><g-v>ctx</g-v><g-pd>.</g-pd><g-pr>files</g-pr><g-pd>.</g-pd><g-pr>srcs</g-pr><g-pb>))]</g-pb>
+
+<g-k>def</g-k> <g-f>make_rule</g-f><g-pb>(</g-pb>
+        <g-v>name</g-v><g-pd>,</g-pd>
+        <g-v>srcs</g-v> <g-o>=</g-o> <g-pb>[]</g-pb><g-pd>,</g-pd>
+        <g-o>*</g-o><g-pd>,</g-pd>
+        <g-v>visibility</g-v> <g-o>=</g-o> <g-cb>None</g-cb><g-pd>,</g-pd>
+        <g-o>**</g-o><g-v>kwargs</g-v><g-pb>)</g-pb><g-pd>:</g-pd>
+    <g-k>return</g-k> <g-f>rule</g-f><g-pb>(</g-pb>
+        <g-pr>implementation</g-pr> <g-o>=</g-o> <g-v>_impl</g-v><g-pd>,</g-pd>
+        <g-pr>attrs</g-pr> <g-o>=</g-o> <g-pb>{</g-pb><g-s>"srcs"</g-s><g-pd>:</g-pd> <g-v>attr</g-v><g-pd>.</g-pd><g-f>label_list</g-f><g-pb>(</g-pb><g-pr>allow_empty</g-pr> <g-o>=</g-o> <g-cb>True</g-cb><g-pb>)}</g-pb><g-pd>,</g-pd>
+        <g-pr>copts</g-pr> <g-o>=</g-o> <g-cn>DEFAULT_COPTS</g-cn><g-pd>,</g-pd>
+        <g-pr>outputs</g-pr> <g-o>=</g-o> <g-pb>{</g-pb><g-s>"out"</g-s><g-pd>:</g-pd> <g-s>"%{name}.txt"</g-s><g-pb>}</g-pb><g-pd>,</g-pd>
+        <g-pr>executable</g-pr> <g-o>=</g-o> <g-cb>False</g-cb><g-pd>,</g-pd>
+        <g-o>**</g-o><g-v>kwargs</g-v><g-pd>,</g-pd>
+    <g-pb>)</g-pb>

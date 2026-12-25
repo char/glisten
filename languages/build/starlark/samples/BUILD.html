@@ -1,0 +1,21 @@
+<g-c># Example BUILD file for the glisten rules.</g-c>
+
+<g-k>load</g-k><g-pb>(</g-pb><g-s>"//tools:defs.bzl"</g-s><g-pd>,</g-pd> <g-s>"cc_library"</g-s><g-pb>)</g-pb>
+
+<g-f>package</g-f><g-pb>(</g-pb><g-pr>default_visibility</g-pr> <g-o>=</g-o> <g-pb>[</g-pb><g-s>"//visibility:public"</g-s><g-pb>])</g-pb>
+
+<g-f>cc_library</g-f><g-pb>(</g-pb>
+    <g-pr>name</g-pr> <g-o>=</g-o> <g-s>"glisten"</g-s><g-pd>,</g-pd>
+    <g-pr>srcs</g-pr> <g-o>=</g-o> <g-f>glob</g-f><g-pb>([</g-pb><g-s>"src/**/*.cc"</g-s><g-pb>]</g-pb><g-pd>,</g-pd> <g-pr>exclude</g-pr> <g-o>=</g-o> <g-pb>[</g-pb><g-s>"src/legacy/**"</g-s><g-pb>])</g-pb><g-pd>,</g-pd>
+    <g-pr>hdrs</g-pr> <g-o>=</g-o> <g-f>glob</g-f><g-pb>([</g-pb><g-s>"include/**/*.h"</g-s><g-pb>])</g-pb><g-pd>,</g-pd>
+    <g-pr>copts</g-pr> <g-o>=</g-o> <g-f>select</g-f><g-pb>({</g-pb>
+        <g-s>"//conditions:default"</g-s><g-pd>:</g-pd> <g-pb>[</g-pb><g-s>"-O2"</g-s><g-pb>]</g-pb><g-pd>,</g-pd>
+        <g-s>":debug"</g-s><g-pd>:</g-pd> <g-pb>[</g-pb><g-s>"-O0"</g-s><g-pd>,</g-pd> <g-s>"-g"</g-s><g-pb>]</g-pb><g-pd>,</g-pd>
+    <g-pb>})</g-pb> <g-o>+</g-o> <g-pb>[</g-pb><g-s>"-std=c++20"</g-s><g-pb>]</g-pb><g-pd>,</g-pd>
+    <g-pr>deps</g-pr> <g-o>=</g-o> <g-pb>[</g-pb>
+        <g-s>"//lib/base"</g-s><g-pd>,</g-pd>
+        <g-s>"//lib/util:strings"</g-s><g-pd>,</g-pd>
+    <g-pb>]</g-pb><g-pd>,</g-pd>
+<g-pb>)</g-pb>
+
+<g-f>exports_files</g-f><g-pb>([</g-pb><g-s>"tools/bundle.sh"</g-s><g-pb>])</g-pb>

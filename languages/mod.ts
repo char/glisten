@@ -107,6 +107,7 @@ export { default as solidity } from "./contracts/solidity/grammar.ts";
 export { default as sparql } from "./query/sparql/grammar.ts";
 export { default as sql } from "./query/sql/grammar.ts";
 export { default as "ssh-config" } from "./config/ssh-config/grammar.ts";
+export { default as starlark } from "./build/starlark/grammar.ts";
 export { default as svelte } from "./web/svelte/grammar.ts";
 export { default as swift } from "./managed/swift/grammar.ts";
 export { default as tcl } from "./scripting/tcl/grammar.ts";
